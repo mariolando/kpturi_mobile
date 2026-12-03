@@ -5,3 +5,9 @@ dist/
 *.local
 plugins/*/android/build/
 plugins/*/android/.gradle/
+
+# Release signing (never commit)
+android/keystore.properties
+*.jks
+*.keystore
+!android/app/debug.keystore
