@@ -1,0 +1,102 @@
+import { describe, expect, it, vi } from 'vitest'
+import { createMeetingRecorder, type MeetingDeps } from '../meetingRecorder'
+import { matchLocalIntent } from '../localIntents'
+
+function deps(over: Partial<MeetingDeps> = {}) {
+  const listeners: Record<string, (e: any) => void> = {}
+  const intervals: Array<() => void> = []
+  const calls: string[] = []
+  const d: MeetingDeps = {
+    recorder: {
+      start: vi.fn(async () => { calls.push('start'); return { channels: 1, inputName: 'Microfone' } }),
+      stop: vi.fn(async () => { calls.push('stop') }),
+      addListener: vi.fn(async (event: string, cb: (e: any) => void) => {
+        listeners[event] = cb
+        return { remove: async () => { delete listeners[event] } }
+      }) as any,
+    },
+    api: {
+      registerDevice: vi.fn(async () => { calls.push('registerDevice') }),
+      registerMic: vi.fn(async () => { calls.push('registerMic') }),
+      voiceTuning: vi.fn(async () => ({ vad_silence_ms: 700, vad_speech_rms: 0.015, vad_min_peak_rms: 0.04 })),
+      sessionStatus: vi.fn(async () => ({ status: 'active' })),
+      endSession: vi.fn(async () => new Response('{}', { status: 200 })),
+    },
+    queue: { enqueue: vi.fn(async () => undefined) },
+    outbox: { push: vi.fn(async () => undefined) },
+    deviceId: async () => 'phone-1',
+    me: () => ({ id: 'u1', name: 'Ana Souza', role: 'user', organization_id: 'org-1' }),
+    org: () => 'org-1',
+    platform: () => 'android',
+    setInterval: (fn) => { intervals.push(fn); return intervals.length },
+    clearInterval: () => undefined,
+    ...over,
+  }
+  return { d, listeners, intervals, calls }
+}
+
+describe('meetingRecorder', () => {
+  it('begin registers device then starts recorder with voice_tuning', async () => {
+    const { d, calls } = deps()
+    const rec = createMeetingRecorder(d)
+    await rec.begin('s1', { onEnded: () => undefined })
+    expect(calls).toEqual(['registerDevice', 'registerMic', 'start'])
+    expect(d.api.registerDevice).toHaveBeenCalledWith({ device_id: 'phone-1', name: 'Celular de Ana Souza', platform: 'android', organization_id: 'org-1' })
+    expect(d.api.registerMic).toHaveBeenCalledWith('phone-1', { mic_id: 'ch0', name: 'Ana Souza' })
+    expect(d.recorder.start).toHaveBeenCalledWith(expect.objectContaining({
+      sessionId: 's1', deviceId: 'phone-1', multichannel: false, bitrate: 32000,
+      vad: { speechRms: 0.015, minPeakRms: 0.04, silenceMs: 700, maxSegmentMs: 30000 },
+    }))
+    expect(rec.active()).toBe(true)
+  })
+
+  it('segment event enqueues with recording startedAt', async () => {
+    const { d, listeners } = deps()
+    const rec = createMeetingRecorder(d)
+    await rec.begin('s1', { onEnded: () => undefined })
+    listeners.segment({ channel: 0, filePath: 'recordings/abc-123.ogg', startedAt: '2026-12-03T10:00:01.500Z', durationSeconds: 3.2, sampleRate: 16000, channels: 1, pcmSizeBytes: 102400 })
+    await vi.waitFor(() => expect(d.queue.enqueue).toHaveBeenCalled())
+    expect(d.queue.enqueue).toHaveBeenCalledWith({
+      filePath: 'recordings/abc-123.ogg',
+      metadata: {
+        segment_id: 'abc-123', device_id: 'phone-1:ch0', session_id: 's1', speaker_name: 'Ana Souza',
+        started_at: '2026-12-03T10:00:01.500Z', duration_seconds: 3.2, sample_rate: 16000, channels: 1, pcm_size_bytes: 102400,
+      },
+    })
+  })
+
+  it('status ended triggers finish and keeps queue', async () => {
+    const { d, intervals } = deps()
+    const onEnded = vi.fn()
+    const rec = createMeetingRecorder(d)
+    await rec.begin('s1', { onEnded })
+    ;(d.api.sessionStatus as any).mockResolvedValueOnce({ status: 'ended' })
+    intervals[0]()
+    await vi.waitFor(() => expect(onEnded).toHaveBeenCalledTimes(1))
+    expect(d.recorder.stop).toHaveBeenCalledTimes(1)
+    expect(rec.active()).toBe(false)
+  })
+
+  it('end offline goes to outbox', async () => {
+    const { d } = deps()
+    ;(d.api.endSession as any).mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    const rec = createMeetingRecorder(d)
+    await rec.begin('s1', { onEnded: () => undefined })
+    const result = await rec.end('s1')
+    expect(result).toEqual({ queued: true })
+    expect(d.outbox.push).toHaveBeenCalledWith(expect.objectContaining({ kind: 'end', session_id: 's1' }))
+    expect(d.recorder.stop).toHaveBeenCalled()
+  })
+
+  it('end refused by the server is reported', async () => {
+    const { d } = deps()
+    ;(d.api.endSession as any).mockResolvedValueOnce(new Response('{"detail":"Só quem criou a sessão pode encerrar"}', { status: 403 }))
+    const rec = createMeetingRecorder(d)
+    await expect(rec.end('s1')).rejects.toThrow('Só quem criou a sessão pode encerrar')
+  })
+
+  it("intent 'entrar na sessão em andamento' maps to join", () => {
+    expect(matchLocalIntent('entrar na sessão em andamento')?.intent).toBe('join_session')
+    expect(matchLocalIntent('entrar na reunião')?.intent).toBe('join_session')
+  })
+})

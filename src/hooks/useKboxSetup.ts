@@ -3,6 +3,7 @@ import { useRef } from 'preact/hooks'
 import { kpturiApi, type GuestLink, type AssistantDraft, type SetupState } from '../lib/api'
 import { LOCAL_REPLIES, asksNewMeeting, matchLocalIntent, type WakeGrammar } from '../lib/localIntents'
 import { numberedRecordMics } from '../lib/micVoiceCommands'
+import { startPhoneRecording } from '../lib/phoneRecording'
 import { parseAdminRequest } from '../lib/adminAuth'
 import type { MicHub } from '../lib/micHub'
 import { HUB_DEVICE_ID, KBOX_DEVICE_ID, initialDraft, type Ref, type Stage, type Timing } from '../lib/appHelpers'
@@ -163,6 +164,7 @@ export function useKboxSetup({
       inactivityRef.current = { asks: 0, askedAt: 0 }
       serverActivityRef.current = 0
       setStage('running')
+      startPhoneRecording(created.session_id, addAssistant)
       micHubRef.current?.start(created.session_id).catch((error) => {
         console.error('[MicHub] failed to start capture', error)
         addAssistant('Não consegui abrir um ou mais microfones do hub. Verifique as permissões do navegador.')

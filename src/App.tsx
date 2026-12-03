@@ -65,6 +65,10 @@ import type { OrbMode } from './components/VoiceOrb'
 import { SetupPanel } from './components/SetupPanel'
 import { MoreMenu } from './components/MoreMenu'
 import { AdminDialog, type AdminStart } from './components/AdminDialog'
+import { ActiveSessions } from './components/ActiveSessions'
+import { App as CapApp } from '@capacitor/app'
+import { mobileApi, type ActiveSession } from './lib/meeting'
+import { ENDED_REMOTELY, meeting } from './lib/phoneRecording'
 import { cacheOfflineSecret, cachedOfflineSecret } from './lib/adminAuth'
 
 function App() {
@@ -83,6 +87,9 @@ function App() {
   const [guestLinks, setGuestLinks] = useState<GuestLink[]>([])
   const [connected, setConnected] = useState(false)
   const [starting, setStarting] = useState(false)
+  // Phone joined someone else's session: it may leave, only the creator ends.
+  const [canEnd, setCanEnd] = useState(true)
+  const [activeList, setActiveList] = useState<ActiveSession[] | null>(null)
   const [interpreting, setInterpreting] = useState(false)
   // Detected synchronously so the very first paint already uses the cheap
   // (no blur / no animation) styles on the Pi — no extra render, no flash.
@@ -149,6 +156,7 @@ function App() {
   const stageRef = useRef(stage)
   const contextRef = useRef<AssistantContext | null>(null)
   const mutedRef = useRef(muted)
+  const canEndRef = useRef(true)
   const draftRef = useRef(draft)
   const messagesRef = useRef(messages)
   const voiceEnabledRef = useRef(voiceEnabled)
@@ -158,6 +166,7 @@ function App() {
   setupRef.current = setup
   contextRef.current = context
   mutedRef.current = muted
+  canEndRef.current = canEnd
   draftRef.current = draft
   messagesRef.current = messages
   voiceEnabledRef.current = voiceEnabled
@@ -591,6 +600,11 @@ function App() {
       else void runSetupTurn(match.phrase)
       return true
     }
+    if (intent === 'join_session') {
+      if (current === 'running') return false
+      void openJoinRef.current()
+      return true
+    }
     if (intent === 'new_meeting') {
       if (current === 'running') return false
       beginSetup('nova reunião')
@@ -653,7 +667,9 @@ function App() {
         return true
       case 'end':
         // "KBOX, finalizar reunião!" ends it right away (product spec).
-        if (current === 'running') {
+        if (current === 'running' && !canEndRef.current) {
+          addAssistant('Só quem criou a sessão pode encerrar. Para parar de gravar neste celular, use “Sair da sessão” no menu.')
+        } else if (current === 'running') {
           addAssistant(LOCAL_REPLIES.ending)
           void endSessionRef.current()
         } else addAssistant(LOCAL_REPLIES.noSession)
@@ -941,6 +957,79 @@ function App() {
   const onBackToConversation = useStable(() => setStage('conversation'))
   const onStart = useStable(() => void startSession())
   const onEnd = useStable(() => void endSession())
+
+  // ── Several phones in one session ───────────────────────────────────────────
+  async function joinSession(s: ActiveSession) {
+    setStarting(true)
+    try {
+      const phoneId = await meeting.register()
+      await mobileApi.join(s.session_id, phoneId)
+      setActiveList(null)
+      setActiveSessionId(s.session_id)
+      setGuestLinks([])
+      setDraft({ ...initialDraft, title: s.title })
+      setSessionStartedAt(s.started_at ? Date.parse(s.started_at) : Date.now())
+      setCanEnd(s.can_end)
+      setStage('running')
+      await meeting.begin(s.session_id, { onEnded: () => window.dispatchEvent(new Event(ENDED_REMOTELY)) })
+      addAssistant(`Você entrou na sessão “${s.title}”. Este celular está gravando como microfone.`)
+    } catch (error) {
+      addAssistant(`Não consegui entrar na sessão: ${error instanceof Error ? error.message : 'erro desconhecido'}`)
+    } finally {
+      setStarting(false)
+    }
+  }
+
+  async function openJoin(): Promise<void> {
+    try {
+      const list = await mobileApi.activeSessions()
+      if (list.length === 1) return void joinSession(list[0])
+      if (list.length === 0) addAssistant('Não há sessão em andamento na sua organização.')
+      else setActiveList(list)
+    } catch (error) {
+      addAssistant(`Não consegui listar as sessões: ${error instanceof Error ? error.message : 'erro desconhecido'}`)
+    }
+  }
+  const openJoinRef = useRef(openJoin)
+  openJoinRef.current = openJoin
+
+  /** Stop recording on this phone; the session goes on for everyone else. */
+  async function leaveSession() {
+    await meeting.finish()
+    setStage('home')
+    setDraft(initialDraft)
+    setActiveSessionId('')
+    setGuestLinks([])
+    setCanEnd(true)
+    setMessages([{ role: 'assistant', text: 'Você saiu da sessão. Ela continua para os outros participantes.' }])
+  }
+  const onLeave = useStable(() => void leaveSession())
+  const onJoin = useStable(() => void openJoin())
+
+  useEffect(() => {
+    const ended = () => {
+      setCanEnd(true)
+      void endSessionRef.current(true)
+    }
+    window.addEventListener(ENDED_REMOTELY, ended)
+    return () => window.removeEventListener(ENDED_REMOTELY, ended)
+  }, [])
+
+  // Wake word and command listening only in the foreground; the meeting keeps
+  // recording in the background through the native recorder.
+  useEffect(() => {
+    let pausedByBackground = false
+    const sub = CapApp.addListener('appStateChange', ({ isActive }) => {
+      if (!isActive && !mutedRef.current) {
+        pausedByBackground = true
+        setMuted(true)
+      } else if (isActive && pausedByBackground) {
+        pausedByBackground = false
+        setMuted(false)
+      }
+    })
+    return () => { void sub.then((h) => h.remove()) }
+  }, [])
   const onCopyLink = useStable(copyGuestLink)
   const onTouchStart = useStable(() => beginSetup('nova reunião'))
   const onOpenSettings = useStable(() => {
@@ -1065,10 +1154,16 @@ function App() {
       {!adminOpen && (
         <MoreMenu
           running={stage === 'running'}
+          canEnd={canEnd}
           onStart={onTouchStart}
           onEnd={onEnd}
+          onLeave={canEnd ? undefined : onLeave}
+          onJoin={onJoin}
           onSettings={onOpenSettings}
         />
+      )}
+      {activeList && (
+        <ActiveSessions sessions={activeList} busy={starting} onJoin={(s) => void joinSession(s)} onClose={() => setActiveList(null)} />
       )}
       {adminOpen && (
         <AdminDialog

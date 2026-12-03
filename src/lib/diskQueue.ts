@@ -39,6 +39,8 @@ export function backoffDelay(attempts: number): number {
 }
 
 const INDEX = 'queue/index.json'
+/** The native recorder writes `<uuid>.json` next to each `<uuid>.ogg`. */
+const sidecar = (path: string) => path.replace(/\.[^./]+$/, '.json')
 const REJECTED = 'queue/rejected'
 
 type Options = {
@@ -189,12 +191,14 @@ export class DiskQueue {
     }
     if (res.ok) {
       await this.opts.fs.remove(entry.filePath).catch(() => undefined)
+      await this.opts.fs.remove(sidecar(entry.filePath)).catch(() => undefined)
       return 'done'
     }
     if (res.status === 401) return 'auth'
     if (res.status >= 500 || res.status === 408 || res.status === 429) return 'retry'
     const name = entry.filePath.split('/').pop() || `${entry.id}.ogg`
     await this.opts.fs.rename(entry.filePath, `${REJECTED}/${name}`).catch((err) => this.opts.log('falha ao mover recusado', err))
+    await this.opts.fs.rename(sidecar(entry.filePath), `${REJECTED}/${sidecar(name)}`).catch(() => undefined)
     this.opts.log(`trecho ${entry.id} recusado pelo servidor (HTTP ${res.status}); guardado em ${REJECTED}`)
     return 'rejected'
   }

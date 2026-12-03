@@ -1,0 +1,156 @@
+/**
+ * Records the meeting with the phone's own microphone through the native
+ * recorder: registers this phone (and its mic, owned by whoever is logged
+ * in), queues every segment on disk for upload, and watches the session
+ * status so recording stops when someone else ends it.
+ */
+import type { PluginListenerHandle } from '@capacitor/core'
+import type { Me } from './auth'
+import type { Command } from './commandOutbox'
+import type { SegmentMetadata } from './diskQueue'
+import type { KpturiRecorderPlugin, LevelEvent, SegmentReady } from '../plugins/kpturiRecorder/definitions'
+
+export type MeetingDeps = {
+  recorder: Pick<KpturiRecorderPlugin, 'start' | 'stop' | 'addListener'>
+  api: {
+    registerDevice(body: { device_id: string; name: string; platform: string; organization_id: string | null }): Promise<unknown>
+    registerMic(phoneId: string, body: { mic_id: string; name: string }): Promise<unknown>
+    voiceTuning(): Promise<{ vad_silence_ms?: number; vad_speech_rms?: number; vad_min_peak_rms?: number } | null>
+    sessionStatus(sessionId: string): Promise<{ status: string }>
+    endSession(sessionId: string): Promise<Response>
+  }
+  queue: { enqueue(item: { filePath: string; metadata: SegmentMetadata }): Promise<void> }
+  outbox: { push(cmd: Command): Promise<void> }
+  deviceId: () => Promise<string>
+  me: () => Me | null
+  org: () => string | null
+  platform: () => string
+  setInterval?: (fn: () => void, ms: number) => unknown
+  clearInterval?: (handle: unknown) => void
+  /** Multichannel hub (Task 13): decides per segment; null = drop it. */
+  routeSegment?: (s: SegmentReady, base: SegmentMetadata) => SegmentMetadata | null
+  multichannel?: () => boolean
+}
+
+export const STATUS_POLL_MS = 5000
+export const MAX_SEGMENT_MS = 30_000
+
+export function createMeetingRecorder(deps: MeetingDeps) {
+  const every = deps.setInterval ?? ((fn: () => void, ms: number) => window.setInterval(fn, ms))
+  const cancel = deps.clearInterval ?? ((h: unknown) => window.clearInterval(h as number))
+  let sessionId = ''
+  let phoneId = ''
+  let poll: unknown = null
+  let handles: PluginListenerHandle[] = []
+  let running = false
+  let lastVoiceAt = 0
+  const levelListeners = new Set<(l: LevelEvent) => void>()
+
+  /** Registers this phone and its mic in the organization (idempotent). */
+  async function register(): Promise<string> {
+    phoneId = await deps.deviceId()
+    const me = deps.me()
+    const name = me?.name || 'Usuário'
+    await deps.api.registerDevice({ device_id: phoneId, name: `Celular de ${name}`, platform: deps.platform(), organization_id: deps.org() })
+    await deps.api.registerMic(phoneId, { mic_id: 'ch0', name })
+    return phoneId
+  }
+
+  function onSegment(s: SegmentReady): void {
+    const segmentId = (s.filePath.split('/').pop() || '').replace(/\.[^.]+$/, '') || crypto.randomUUID()
+    const base: SegmentMetadata = {
+      segment_id: segmentId,
+      device_id: `${phoneId}:ch${s.channel}`,
+      session_id: sessionId,
+      speaker_name: deps.me()?.name ?? '',
+      started_at: s.startedAt,
+      duration_seconds: s.durationSeconds,
+      sample_rate: s.sampleRate,
+      channels: s.channels,
+      pcm_size_bytes: s.pcmSizeBytes,
+    }
+    const metadata = deps.routeSegment ? deps.routeSegment(s, base) : base
+    if (metadata) void deps.queue.enqueue({ filePath: s.filePath, metadata })
+  }
+
+  async function stopRecorder(): Promise<void> {
+    if (poll !== null) cancel(poll)
+    poll = null
+    if (!running) return
+    running = false
+    await deps.recorder.stop().catch((err) => console.error('[meetingRecorder] stop', err))
+    // Keep the listeners until stop() resolved: the last segments arrive then.
+    await Promise.all(handles.map((h) => h.remove()))
+    handles = []
+  }
+
+  return {
+    register,
+    active: () => running,
+    lastVoiceAt: () => lastVoiceAt,
+    onLevel(cb: (l: LevelEvent) => void): () => void {
+      levelListeners.add(cb)
+      return () => levelListeners.delete(cb)
+    },
+
+    async begin(id: string, opts: { onEnded: () => void }): Promise<{ channels: number; inputName: string }> {
+      if (running) await stopRecorder()
+      sessionId = id
+      await register()
+      const tuning = (await deps.api.voiceTuning().catch(() => null)) ?? {}
+      handles = [
+        await deps.recorder.addListener('segment', onSegment),
+        await deps.recorder.addListener('level', (l: LevelEvent) => {
+          if (l.speaking) lastVoiceAt = Date.now()
+          levelListeners.forEach((cb) => cb(l))
+        }),
+      ]
+      const started = await deps.recorder.start({
+        sessionId: id,
+        deviceId: phoneId,
+        bitrate: 32000,
+        multichannel: deps.multichannel?.() ?? false,
+        vad: {
+          speechRms: tuning.vad_speech_rms ?? 0.02,
+          minPeakRms: tuning.vad_min_peak_rms ?? 0.03,
+          silenceMs: tuning.vad_silence_ms ?? 900,
+          maxSegmentMs: MAX_SEGMENT_MS,
+        },
+      })
+      running = true
+      poll = every(() => {
+        deps.api.sessionStatus(id).then(async (s) => {
+          if (s.status !== 'ended' || !running || sessionId !== id) return
+          await stopRecorder()
+          opts.onEnded()
+        }).catch(() => undefined)
+      }, STATUS_POLL_MS)
+      return started
+    },
+
+    /** Stops recording; the disk queue keeps sending what is left. */
+    finish: stopRecorder,
+
+    /** Ends the session on the server; offline → kept in the command outbox. */
+    async end(id: string): Promise<{ queued: boolean; body?: any }> {
+      let res: Response
+      try {
+        res = await deps.api.endSession(id)
+      } catch {
+        res = new Response(null, { status: 503 })
+      }
+      if (res.status >= 500) {
+        await stopRecorder()
+        await deps.outbox.push({ kind: 'end', session_id: id, at: new Date().toISOString() })
+        return { queued: true }
+      }
+      const body = await res.json().catch(() => null)
+      // Refused (e.g. not the creator): the meeting goes on, keep recording.
+      if (!res.ok) throw new Error(typeof body?.detail === 'string' ? body.detail : `HTTP ${res.status}`)
+      await stopRecorder()
+      return { queued: false, body }
+    },
+  }
+}
+
+export type MeetingRecorder = ReturnType<typeof createMeetingRecorder>

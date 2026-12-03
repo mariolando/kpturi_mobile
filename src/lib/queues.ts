@@ -73,6 +73,6 @@ export function startQueues(): void {
   started = true
   window.addEventListener('online', () => { audioQueue.retryNow(); void commandOutbox.flush() })
   window.addEventListener('auth:login', () => { audioQueue.resumeAfterLogin(); void commandOutbox.flush() })
-  void audioQueue.start()
+  void audioQueue.start().then(() => import('./meeting')).then((m) => m.recoverOrphanSegments())
   void commandOutbox.flush()
 }

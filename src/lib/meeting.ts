@@ -1,0 +1,101 @@
+import { Capacitor } from '@capacitor/core'
+import { Directory, Encoding, Filesystem } from '@capacitor/filesystem'
+import { KpturiRecorder } from '../plugins/kpturiRecorder'
+import { authFetch, kpturiApi } from './api'
+import { currentOrg, getDeviceId, me } from './auth'
+import { createMeetingRecorder } from './meetingRecorder'
+import { audioQueue, commandOutbox } from './queues'
+import type { SegmentMetadata } from './diskQueue'
+
+async function json<T>(res: Response): Promise<T> {
+  const body = await res.json().catch(() => null)
+  if (!res.ok) throw new Error(typeof body?.detail === 'string' ? body.detail : `HTTP ${res.status}`)
+  return body as T
+}
+
+function post(path: string, body: unknown): Promise<Response> {
+  return authFetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+}
+
+export type ActiveSession = {
+  session_id: string
+  title: string
+  tipo?: string | null
+  tipo_auto?: string | null
+  started_at?: string | null
+  created_by_name: string
+  can_end: boolean
+}
+
+export const mobileApi = {
+  registerDevice: (body: object) => post('/mobile/devices/register', body).then(json),
+  registerMic: (phoneId: string, body: object) => post(`/mobile/devices/${encodeURIComponent(phoneId)}/mics`, body).then(json),
+  activeSessions: () => {
+    const org = currentOrg()
+    return authFetch(`/mobile/sessions/active${org && me()?.role === 'admin' ? `?organization_id=${encodeURIComponent(org)}` : ''}`).then((r) => json<ActiveSession[]>(r))
+  },
+  join: (sessionId: string, deviceId: string) => post(`/mobile/sessions/${encodeURIComponent(sessionId)}/join`, { device_id: deviceId }).then((r) => json<{ session_id: string; status: string }>(r)),
+  sessionStatus: (sessionId: string) => authFetch(`/mobile/sessions/${encodeURIComponent(sessionId)}/status`).then((r) => json<{ status: string }>(r)),
+}
+
+export const meeting = createMeetingRecorder({
+  recorder: KpturiRecorder,
+  api: {
+    registerDevice: mobileApi.registerDevice,
+    registerMic: mobileApi.registerMic,
+    voiceTuning: async () => (await kpturiApi.assistantContext()).voice_tuning ?? null,
+    sessionStatus: mobileApi.sessionStatus,
+    endSession: (id) => authFetch(`/assistant/end/${encodeURIComponent(id)}`, { method: 'POST' }),
+  },
+  queue: audioQueue,
+  outbox: commandOutbox,
+  deviceId: getDeviceId,
+  me,
+  org: currentOrg,
+  platform: () => Capacitor.getPlatform(),
+})
+
+/**
+ * Segments the native recorder finished while the app was killed never
+ * reached JS: their sidecar `<uuid>.json` is still next to the `.ogg`.
+ * Queue them now (the queue ignores ids it already has).
+ */
+export async function recoverOrphanSegments(): Promise<number> {
+  if (!Capacitor.isNativePlatform()) return 0
+  let names: string[]
+  try {
+    names = (await Filesystem.readdir({ path: 'recordings', directory: Directory.Data })).files.map((f) => f.name)
+  } catch {
+    return 0
+  }
+  const files = new Set(names)
+  const phoneId = await getDeviceId()
+  let recovered = 0
+  for (const name of names.filter((n) => n.endsWith('.json'))) {
+    const base = name.slice(0, -5)
+    const path = `recordings/${name}`
+    if (!files.has(`${base}.ogg`)) {
+      await Filesystem.deleteFile({ path, directory: Directory.Data }).catch(() => undefined)
+      continue
+    }
+    try {
+      const raw = await Filesystem.readFile({ path, directory: Directory.Data, encoding: Encoding.UTF8 })
+      const s = JSON.parse(typeof raw.data === 'string' ? raw.data : await raw.data.text())
+      const metadata: SegmentMetadata = {
+        segment_id: base,
+        device_id: `${s.deviceId || phoneId}:ch${s.channel ?? 0}`,
+        session_id: s.sessionId,
+        started_at: s.startedAt,
+        duration_seconds: s.durationSeconds,
+        sample_rate: 16000,
+        channels: 1,
+        pcm_size_bytes: s.pcmSizeBytes,
+      }
+      await audioQueue.enqueue({ filePath: `recordings/${base}.ogg`, metadata })
+      recovered += 1
+    } catch (err) {
+      console.warn('[meeting] sidecar ilegível', name, err)
+    }
+  }
+  return recovered
+}

@@ -32,6 +32,7 @@ export type LocalIntent =
   | 'no'
   | 'keep'
   | 'new_meeting'
+  | 'join_session'
 
 /** Natural phrases per intent, spelled as in the Vosk pt vocabulary. */
 export const INTENT_PHRASES: Record<LocalIntent, string[]> = {
@@ -63,6 +64,11 @@ export const INTENT_PHRASES: Record<LocalIntent, string[]> = {
   new_meeting: [
     'nova reunião', 'iniciar reunião', 'iniciar uma reunião', 'iniciar nova reunião', 'começar reunião',
     'começar uma reunião', 'abrir reunião',
+  ],
+  // Phone joins a meeting someone else already started (as one more mic).
+  join_session: [
+    'entrar na sessão', 'entrar na sessão em andamento', 'entrar na reunião', 'entrar na reunião em andamento',
+    'participar da sessão', 'participar da reunião', 'entrar como microfone',
   ],
 }
 

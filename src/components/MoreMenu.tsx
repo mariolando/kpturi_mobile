@@ -1,17 +1,23 @@
 import { useState } from 'preact/hooks'
-import { Building2, LogOut, MoreHorizontal, Play, Settings, Square, X } from 'lucide-react'
+import { Building2, DoorOpen, LogOut, MoreHorizontal, Play, Radio, Settings, Square, X } from 'lucide-react'
 import { me } from '../lib/auth'
 
 /** Touch access, collapsed on purpose: the assistant is meant to be driven by voice. */
 export function MoreMenu({
   running,
+  canEnd = true,
   onStart,
   onEnd,
+  onLeave,
+  onJoin,
   onSettings,
 }: {
   running: boolean
+  canEnd?: boolean
   onStart: () => void
   onEnd: () => void
+  onLeave?: () => void
+  onJoin?: () => void
   onSettings: () => void
 }) {
   const [open, setOpen] = useState(false)
@@ -24,9 +30,15 @@ export function MoreMenu({
       {open && (
         <div className="more-menu-list glass" role="menu">
           {running ? (
-            <button type="button" role="menuitem" className="danger" onClick={run(onEnd)}><Square size={18} /> Encerrar reunião</button>
+            <>
+              {canEnd && <button type="button" role="menuitem" className="danger" onClick={run(onEnd)}><Square size={18} /> Encerrar reunião</button>}
+              {onLeave && <button type="button" role="menuitem" onClick={run(onLeave)}><DoorOpen size={18} /> Sair da sessão</button>}
+            </>
           ) : (
-            <button type="button" role="menuitem" onClick={run(onStart)}><Play size={18} /> Iniciar reunião</button>
+            <>
+              <button type="button" role="menuitem" onClick={run(onStart)}><Play size={18} /> Iniciar reunião</button>
+              {onJoin && <button type="button" role="menuitem" onClick={run(onJoin)}><Radio size={18} /> Entrar em sessão em andamento</button>}
+            </>
           )}
           <button type="button" role="menuitem" onClick={run(onSettings)}><Settings size={18} /> Configurações</button>
           {!running && me()?.role === 'admin' && (

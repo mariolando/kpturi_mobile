@@ -4,6 +4,7 @@ import { kpturiApi, type AssistantDraft, type GuestLink, type SetupState } from 
 import { LOCAL_REPLIES } from '../lib/localIntents'
 import type { MicHub } from '../lib/micHub'
 import { segmentOutbox } from '../lib/outbox'
+import { meeting, startPhoneRecording } from '../lib/phoneRecording'
 import { INACTIVITY_ANSWER_MS, INACTIVITY_MS, initialDraft, type Ref, type Stage } from '../lib/appHelpers'
 import type { Message } from '../components/ConversationPanel'
 
@@ -65,6 +66,7 @@ export function useMeeting({
       setGuestLinks(created.guest_links)
       setSessionStartedAt(Date.now())
       setStage('running')
+      startPhoneRecording(created.session_id, addAssistant)
       if (micHubRef.current) {
         micHubRef.current.start(created.session_id).catch((error) => {
           console.error('[MicHub] failed to start capture', error)
@@ -92,18 +94,23 @@ export function useMeeting({
       await segmentOutbox.waitForDrain(10_000)
     }
     let summary = 'Reunião encerrada. A ata fica pronta em alguns minutos.'
-    if (!endedRemotely) {
+    if (endedRemotely) await meeting.finish()
+    else if (activeSessionId) {
+      // Phone recording: ends on the server, or waits in the outbox when offline.
       try {
-        if (activeSessionId) {
-          const ended = await kpturiApi.assistantEnd(activeSessionId)
+        const r = await meeting.end(activeSessionId)
+        if (r.queued) summary = 'Sem internet agora: a gravação parou e o encerramento será enviado assim que a conexão voltar.'
+        else {
+          const ended = r.body ?? {}
           const parts = [
             ended.duration_minutes ? `${ended.duration_minutes} ${ended.duration_minutes === 1 ? 'minuto' : 'minutos'}` : '',
             ended.participants ? `${ended.participants} ${ended.participants === 1 ? 'participante' : 'participantes'}` : '',
           ].filter(Boolean)
           summary = `Reunião encerrada${parts.length ? `: ${parts.join(', ')}` : ''}. A ata fica pronta em alguns minutos.`
         }
-      } catch {
-        addAssistant('Não consegui confirmar o encerramento no servidor.')
+      } catch (error) {
+        addAssistant(error instanceof Error ? error.message : 'Não consegui encerrar a sessão.')
+        return
       }
     }
     setStage('home')
@@ -115,7 +122,7 @@ export function useMeeting({
     setActiveSessionId('')
     setGuestLinks([])
     const closing = endedRemotely
-      ? 'A sessão foi encerrada pelo painel KPTURI. O material será processado e ficará disponível no painel.'
+      ? 'A sessão foi encerrada em outro aparelho ou pelo portal. O material será processado e ficará disponível no painel.'
       : summary
     setMessages([{ role: 'assistant', text: closing }])
     if (!endedRemotely) say(closing)
@@ -129,6 +136,8 @@ export function useMeeting({
     if (stage !== 'running' || !activeSessionId) return
     let stopped = false
     const id = window.setInterval(() => {
+      // The phone recorder polls the session itself (lib/meetingRecorder).
+      if (meeting.active()) return
       kpturiApi
         .assistantSessionStatus(activeSessionId)
         .then((s) => {
@@ -152,7 +161,7 @@ export function useMeeting({
     if (stage !== 'running') return
     const id = window.setInterval(() => {
       const now = Date.now()
-      const hubVoice = micHubRef.current?.lastVoiceAt() ?? 0
+      const hubVoice = Math.max(micHubRef.current?.lastVoiceAt() ?? 0, meeting.lastVoiceAt())
       const last = Math.max(sessionStartedAt, hubVoice, serverActivityRef.current)
       const state = inactivityRef.current
       if (state.asks === 0) {

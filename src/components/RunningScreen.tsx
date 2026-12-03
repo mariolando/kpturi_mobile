@@ -36,7 +36,7 @@ export const RunningScreen = memo(function RunningScreen({
         <h1>{title || 'Sessão ativa'}</h1>
         <SessionTimer startedAt={startedAt} />
         <p className="hero-copy">Os microfones da organização já foram notificados pelo servidor KPTURI.</p>
-        <p className="hint-text">Para encerrar, diga o nome do KBOX seguido de “finalizar reunião”, ou use o menu ⋯.</p>
+        <p className="hint-text">Este celular está gravando a reunião, mesmo com a tela bloqueada. Para encerrar, diga “KPTURI, encerrar a sessão” ou use o menu ⋯.</p>
       </div>
 
       <div className="glass running-panel">
