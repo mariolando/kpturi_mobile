@@ -60,8 +60,9 @@ button:not(:disabled):active { transform: scale(.97); }
   display: flex;
   flex-direction: column;
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
-  padding: 24px;
+  padding: max(24px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
   color: var(--text);
   background:
     radial-gradient(circle at 15% 10%, rgba(231, 220, 255, 0.9), transparent 34%),
@@ -72,47 +73,6 @@ button:not(:disabled):active { transform: scale(.97); }
 .shell.low-perf {
   background: var(--bg);
 }
-body.keyboard-open .shell { padding-bottom: calc(24px + var(--kb-height, 290px)); transition: padding-bottom .2s ease; }
-
-/* On-screen keyboard — see components/OnScreenKeyboard.tsx */
-.onscreen-keyboard {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 80;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
-  background: rgba(255,255,255,.98);
-  border-top: 1px solid var(--border);
-  box-shadow: 0 -16px 48px rgba(91,33,182,.2);
-  animation: kb-slide-up .18s ease;
-}
-@keyframes kb-slide-up {
-  from { transform: translateY(100%); }
-  to { transform: translateY(0); }
-}
-.kb-row { display: flex; gap: 5px; justify-content: center; }
-.kb-key {
-  flex: 1;
-  min-width: 0;
-  max-width: 52px;
-  height: 38px;
-  border-radius: 10px;
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--text);
-  background: rgba(131,122,153,.10);
-}
-.kb-key:active { background: rgba(124,58,237,.2); }
-.kb-key.wide { max-width: none; flex: 2.4; font-size: 13px; }
-.kb-key.space { max-width: none; flex: 10; }
-.kb-key.special { color: #fff; background: var(--primary); }
-.kb-key.special.active-shift { background: var(--primary-dark); }
-.kb-key.close { color: var(--red); background: rgba(239,68,68,.12); }
-
 .ambient {
   position: fixed;
   width: 420px;
@@ -1675,3 +1635,26 @@ h2 { margin: 0; font-size: 21px; letter-spacing: -.03em; }
   background: #f5f0ff; color: var(--text); font-weight: 600; text-align: left;
 }
 .org-item.active { background: var(--primary); color: #fff; }
+
+/* ── Mobile app: phones (<600px) and tablets ───────────────────────────────── */
+.more-menu { right: max(20px, env(safe-area-inset-right)); bottom: max(20px, env(safe-area-inset-bottom)); }
+.more-menu-toggle { width: 48px; height: 48px; }
+.more-menu-list button { min-height: 48px; }
+.mic-toggle { min-height: 48px; }
+
+@media (max-width: 599px) {
+  .shell {
+    padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  }
+  .home-grid, .workspace-grid, .running-grid { gap: 12px; margin-top: 12px; }
+  .voice-band { gap: 8px; }
+  .voice-band-orb { width: 72px; margin: -6px -2px -6px -6px; }
+  .voice-band-text small { display: none; }
+  .voice-band .status-text { font-size: 22px; }
+  .voice-band .mic-toggle { padding: 10px 14px; }
+  .voice-band .mic-toggle span { display: none; }
+  .composer input { font-size: 16px; }
+  .conversation-panel { min-height: min(520px, 75dvh); }
+  /* The floating "more" button must not cover the last card. */
+  .shell { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+}

@@ -71,7 +71,7 @@ export const ConversationPanel = memo(function ConversationPanel({
         </div>
         <button type="button" className={`mic-toggle ${muted ? 'muted' : ''}`} onClick={onToggleMuted}>
           {muted ? <MicOff size={20} /> : <Mic size={20} />}
-          {muted ? 'Reativar' : 'Pausar mic'}
+          <span>{muted ? 'Reativar' : 'Pausar mic'}</span>
         </button>
       </div>
 
@@ -96,7 +96,7 @@ export const ConversationPanel = memo(function ConversationPanel({
           onSubmit(text)
         }}
       >
-        <input value={input} onInput={(e) => setInput(e.currentTarget.value)} placeholder="Digite ou fale o que deseja fazer..." />
+        <input value={input} onInput={(e) => setInput(e.currentTarget.value)} placeholder="Digite ou fale o que deseja fazer..." enterKeyHint="send" inputMode="text" autoCapitalize="sentences" />
         <button type="submit" disabled={interpreting} aria-label="Enviar"><ArrowRight size={24} /></button>
       </form>
     </div>

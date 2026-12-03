@@ -77,7 +77,7 @@ export const DraftPanel = memo(function DraftPanel({
         </label>
         <label>
           Título
-          <input value={draft.title} onInput={(e) => onPatch({ title: e.currentTarget.value })} placeholder="Ex.: Sessão Ordinária 42" />
+          <input value={draft.title} onInput={(e) => onPatch({ title: e.currentTarget.value })} placeholder="Ex.: Sessão Ordinária 42" enterKeyHint="next" autoCapitalize="sentences" />
         </label>
         <div className="draft-row">
           <label>
@@ -101,17 +101,18 @@ export const DraftPanel = memo(function DraftPanel({
               value={draft.session_number ?? ''}
               onInput={(e) => onPatch({ session_number: e.currentTarget.value ? Number(e.currentTarget.value) : null })}
               placeholder="Automático"
+              inputMode="numeric"
             />
           </label>
         </div>
         <div className="draft-row">
           <label>
             Redator / Secretário (opcional)
-            <input value={draft.secretary_name} onInput={(e) => onPatch({ secretary_name: e.currentTarget.value })} placeholder="Nome do redator" />
+            <input value={draft.secretary_name} onInput={(e) => onPatch({ secretary_name: e.currentTarget.value })} placeholder="Nome do redator" enterKeyHint="next" autoCapitalize="words" />
           </label>
           <label>
             CPF do redator (opcional)
-            <input value={draft.secretary_cpf} onInput={(e) => onPatch({ secretary_cpf: e.currentTarget.value })} placeholder="000.000.000-00" />
+            <input value={draft.secretary_cpf} onInput={(e) => onPatch({ secretary_cpf: e.currentTarget.value })} placeholder="000.000.000-00" inputMode="numeric" enterKeyHint="next" />
           </label>
         </div>
       </div>
@@ -142,8 +143,8 @@ export const DraftPanel = memo(function DraftPanel({
           ))}
         </div>
         <div className="guest-add">
-          <input value={guestName} onInput={(e) => setGuestName(e.currentTarget.value)} placeholder="Nome do convidado" />
-          <input value={guestEmail} onInput={(e) => setGuestEmail(e.currentTarget.value)} placeholder="E-mail (opcional)" />
+          <input value={guestName} onInput={(e) => setGuestName(e.currentTarget.value)} placeholder="Nome do convidado" enterKeyHint="next" autoCapitalize="words" />
+          <input value={guestEmail} onInput={(e) => setGuestEmail(e.currentTarget.value)} placeholder="E-mail (opcional)" type="email" inputMode="email" autoCapitalize="none" enterKeyHint="done" />
           <button type="button" onClick={addGuest} aria-label="Adicionar convidado"><UserPlus size={20} /></button>
         </div>
       </div>
