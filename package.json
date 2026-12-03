@@ -11,9 +11,11 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@aparajita/capacitor-secure-storage": "^7.1.6",
     "@capacitor/android": "^7.4.0",
     "@capacitor/core": "^7.4.0",
     "@capacitor/ios": "^7.4.0",
+    "@capacitor/preferences": "^7.0.4",
     "lucide-react": "^0.575.0",
     "preact": "^10.25.4",
     "vosk-browser": "^0.0.8"

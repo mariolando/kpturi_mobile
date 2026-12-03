@@ -1,0 +1,48 @@
+import { useEffect, useState } from 'preact/hooks'
+import App from './App'
+import { LoginScreen } from './components/LoginScreen'
+import { OrgPicker } from './components/OrgPicker'
+import { currentOrg, logout, restore, setAdminOrg, type Me } from './lib/auth'
+import { applyOrganization } from './lib/appHelpers'
+
+type Gate = { kind: 'loading' } | { kind: 'login'; notice?: string } | { kind: 'org'; me: Me } | { kind: 'app'; me: Me; org: string }
+
+function next(me: Me): Gate {
+  const org = currentOrg()
+  if (me.role === 'admin' && !localStorage.getItem('kpturi.admin_org')) return { kind: 'org', me }
+  return org ? { kind: 'app', me, org } : { kind: 'org', me }
+}
+
+/** Login → (admin: organization) → assistant. */
+export function Root() {
+  const [gate, setGate] = useState<Gate>({ kind: 'loading' })
+
+  useEffect(() => {
+    restore().then((me) => setGate(me ? next(me) : { kind: 'login' }))
+    const expired = () => setGate({ kind: 'login', notice: 'Sua sessão expirou. Entre novamente.' })
+    const changeOrg = () => setGate((g) => (g.kind === 'app' && g.me.role === 'admin' ? { kind: 'org', me: g.me } : g))
+    const signOut = () => void logout().then(() => setGate({ kind: 'login' }))
+    window.addEventListener('auth:expired', expired)
+    window.addEventListener('app:change-org', changeOrg)
+    window.addEventListener('app:logout', signOut)
+    return () => {
+      window.removeEventListener('auth:expired', expired)
+      window.removeEventListener('app:change-org', changeOrg)
+      window.removeEventListener('app:logout', signOut)
+    }
+  }, [])
+
+  if (gate.kind === 'loading') return <main className="auth-shell" />
+  if (gate.kind === 'login') return <LoginScreen notice={gate.notice} onLogin={(me) => setGate(next(me))} />
+  if (gate.kind === 'org') {
+    return (
+      <OrgPicker
+        current={currentOrg()}
+        onPick={(id) => { setAdminOrg(id); setGate({ kind: 'app', me: gate.me, org: id }) }}
+        onLogout={() => void logout().then(() => setGate({ kind: 'login' }))}
+      />
+    )
+  }
+  applyOrganization(gate.org)
+  return <App key={gate.org} />
+}

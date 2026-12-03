@@ -42,6 +42,11 @@ export const initialDraft: AssistantDraft = {
   send_guest_email: true,
 }
 
+/** The phone always works in one organization: every new draft starts in it. */
+export function applyOrganization(id: string): void {
+  initialDraft.organization_id = id
+}
+
 export function normalize(text: string) {
   return text
     .toLowerCase()

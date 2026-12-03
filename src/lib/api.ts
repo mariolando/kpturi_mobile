@@ -166,22 +166,40 @@ export type SetupTurn = { state: SetupState; reply: string; audio_base64?: strin
 export type MicSlot = { number: number; device_id: string }
 export type SetupParticipant = { device_id: string; name: string; user_id?: string | null; role: string }
 
-export const BASE_URL = (import.meta.env.VITE_KPTURI_API ?? 'https://app.kpturi.com.br/api/v1').replace(/\/$/, '')
+import { BASE_URL } from './config'
+import { getAccessToken, refresh } from './auth'
 
-// The app never ships a static API key: every call uses the user's login (Task 8).
-function authHeader(): Record<string, string> {
-  const token = localStorage.getItem('kpturi_token') || ''
-  return token ? { Authorization: `Bearer ${token}` } : {}
+export { BASE_URL }
+
+/**
+ * Fetch with the user's access token. A 401 renews the token once and
+ * retries; if renewing fails, `auth:expired` sends the app back to login.
+ */
+export async function authFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  const send = async () => {
+    const token = await getAccessToken()
+    return fetch(`${BASE_URL}${path}`, {
+      ...init,
+      headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...((init.headers as Record<string, string>) ?? {}) },
+    })
+  }
+  const first = await send()
+  if (first.status !== 401) return first
+  if (await refresh()) {
+    const second = await send()
+    if (second.status !== 401) return second
+  }
+  window.dispatchEvent(new Event('auth:expired'))
+  return first
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const isForm = init?.body instanceof FormData
-  const response = await fetch(`${BASE_URL}${path}`, {
+  const response = await authFetch(path, {
     ...init,
     headers: {
       ...(isForm ? {} : { 'Content-Type': 'application/json' }),
-      ...authHeader(),
-      ...(init?.headers ?? {}),
+      ...((init?.headers as Record<string, string>) ?? {}),
     },
   })
   if (!response.ok) {
@@ -273,9 +291,9 @@ export const kpturiApi = {
     })
   },
   async speak(text: string): Promise<Blob> {
-    const response = await fetch(`${BASE_URL}/assistant/speak`, {
+    const response = await authFetch('/assistant/speak', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...authHeader() },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text }),
     })
     if (!response.ok) throw new Error(`HTTP ${response.status}`)

@@ -1,7 +1,8 @@
 import { useState } from 'preact/hooks'
-import { MoreHorizontal, Play, Settings, Square, X } from 'lucide-react'
+import { Building2, LogOut, MoreHorizontal, Play, Settings, Square, X } from 'lucide-react'
+import { me } from '../lib/auth'
 
-/** Touch access, collapsed on purpose: the KBOX is meant to be driven by voice. */
+/** Touch access, collapsed on purpose: the assistant is meant to be driven by voice. */
 export function MoreMenu({
   running,
   onStart,
@@ -28,6 +29,12 @@ export function MoreMenu({
             <button type="button" role="menuitem" onClick={run(onStart)}><Play size={18} /> Iniciar reunião</button>
           )}
           <button type="button" role="menuitem" onClick={run(onSettings)}><Settings size={18} /> Configurações</button>
+          {!running && me()?.role === 'admin' && (
+            <button type="button" role="menuitem" onClick={run(() => window.dispatchEvent(new Event('app:change-org')))}><Building2 size={18} /> Trocar organização</button>
+          )}
+          {!running && (
+            <button type="button" role="menuitem" onClick={run(() => window.dispatchEvent(new Event('app:logout')))}><LogOut size={18} /> Sair</button>
+          )}
         </div>
       )}
       <button type="button" className="more-menu-toggle" aria-expanded={open} aria-label="Mais opções" onClick={() => setOpen((o) => !o)}>
