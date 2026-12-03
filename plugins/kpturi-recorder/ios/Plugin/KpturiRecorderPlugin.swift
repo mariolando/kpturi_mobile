@@ -14,7 +14,27 @@ public class KpturiRecorderPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "start", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "stop", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "listInputs", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "checkPermissions", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "requestPermissions", returnType: CAPPluginReturnPromise),
     ]
+
+    private func micState() -> String {
+        switch AVAudioSession.sharedInstance().recordPermission {
+        case .granted: return "granted"
+        case .denied: return "denied"
+        default: return "prompt"
+        }
+    }
+
+    @objc override public func checkPermissions(_ call: CAPPluginCall) {
+        call.resolve(["microphone": micState()])
+    }
+
+    @objc override public func requestPermissions(_ call: CAPPluginCall) {
+        AVAudioSession.sharedInstance().requestRecordPermission { _ in
+            call.resolve(["microphone": self.micState()])
+        }
+    }
 
     private static let sampleRate = 16000
     private static let frame = 320

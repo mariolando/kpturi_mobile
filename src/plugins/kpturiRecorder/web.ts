@@ -1,5 +1,5 @@
 import { WebPlugin } from '@capacitor/core'
-import type { AudioInput, KpturiRecorderPlugin, RecorderStartOptions } from './definitions'
+import type { AudioInput, KpturiRecorderPlugin, PermissionStatus, RecorderStartOptions } from './definitions'
 
 /**
  * Browser stand-in for development: getUserMedia + MediaRecorder, one file
@@ -8,7 +8,7 @@ import type { AudioInput, KpturiRecorderPlugin, RecorderStartOptions } from './d
  */
 export const webRecordings = new Map<string, Blob>()
 
-export class KpturiRecorderWeb extends WebPlugin implements Pick<KpturiRecorderPlugin, 'start' | 'stop' | 'listInputs'> {
+export class KpturiRecorderWeb extends WebPlugin implements Pick<KpturiRecorderPlugin, 'start' | 'stop' | 'listInputs' | 'checkPermissions' | 'requestPermissions'> {
   private stream: MediaStream | null = null
   private recorder: MediaRecorder | null = null
   private levelTimer: ReturnType<typeof setInterval> | null = null
@@ -61,6 +61,25 @@ export class KpturiRecorderWeb extends WebPlugin implements Pick<KpturiRecorderP
     this.stream?.getTracks().forEach((t) => t.stop())
     await this.audioCtx?.close().catch(() => undefined)
     this.stream = null
+  }
+
+  async checkPermissions(): Promise<PermissionStatus> {
+    try {
+      const st = await navigator.permissions.query({ name: 'microphone' as PermissionName })
+      return { microphone: st.state }
+    } catch {
+      return { microphone: 'prompt' }
+    }
+  }
+
+  async requestPermissions(): Promise<PermissionStatus> {
+    try {
+      const s = await navigator.mediaDevices.getUserMedia({ audio: true })
+      s.getTracks().forEach((t) => t.stop())
+      return { microphone: 'granted' }
+    } catch {
+      return { microphone: 'denied' }
+    }
   }
 
   async listInputs(): Promise<{ inputs: AudioInput[] }> {

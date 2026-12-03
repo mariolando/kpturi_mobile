@@ -69,13 +69,14 @@ import { ActiveSessions } from './components/ActiveSessions'
 import { HubChannels } from './components/HubChannels'
 import { AppSettings } from './components/AppSettings'
 import { initHub, mobileHub, renameChannel } from './lib/hub'
+import { MIC_BLOCKED_MESSAGE } from './lib/micPermission'
 import { App as CapApp } from '@capacitor/app'
 import { mobileApi, type ActiveSession } from './lib/meeting'
 import { ENDED_REMOTELY, RECORDING_STARTED, meeting } from './lib/phoneRecording'
 import { Capacitor } from '@capacitor/core'
 import { cacheOfflineSecret, cachedOfflineSecret } from './lib/adminAuth'
 
-function App() {
+function App({ micAllowed = true }: { micAllowed?: boolean }) {
   const outbox = useOutboxStats()
   useEffect(() => { startSegmentOutbox(); startQueues() }, [])
   const [stage, setStage] = useState<Stage>('home')
@@ -97,6 +98,9 @@ function App() {
   const [hubOpen, setHubOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   useEffect(() => { void initHub() }, [])
+  useEffect(() => {
+    if (!micAllowed) addAssistantRef.current(MIC_BLOCKED_MESSAGE)
+  }, [])
   const [interpreting, setInterpreting] = useState(false)
   // Detected synchronously so the very first paint already uses the cheap
   // (no blur / no animation) styles on the Pi — no extra render, no flash.

@@ -29,7 +29,12 @@ export interface LevelEvent { channel: number; rms: number; speaking: boolean }
 export interface InputChanged { inputName: string; channels: number }
 export interface AudioInput { id: string; name: string; channels: number }
 
+export type MicPermissionState = 'granted' | 'denied' | 'prompt' | 'prompt-with-rationale'
+export interface PermissionStatus { microphone: MicPermissionState; notifications?: MicPermissionState; bluetooth?: MicPermissionState }
+
 export interface KpturiRecorderPlugin {
+  checkPermissions(): Promise<PermissionStatus>
+  requestPermissions(options?: { permissions: Array<'microphone' | 'notifications' | 'bluetooth'> }): Promise<PermissionStatus>
   start(options: RecorderStartOptions): Promise<{ channels: number; inputName: string }>
   stop(): Promise<void>
   listInputs(): Promise<{ inputs: AudioInput[] }>

@@ -4,6 +4,7 @@ import { LoginScreen } from './components/LoginScreen'
 import { OrgPicker } from './components/OrgPicker'
 import { currentOrg, logout, restore, setAdminOrg, type Me } from './lib/auth'
 import { applyOrganization } from './lib/appHelpers'
+import { ensureMicPermission } from './lib/micPermission'
 
 type Gate = { kind: 'loading' } | { kind: 'login'; notice?: string } | { kind: 'org'; me: Me } | { kind: 'app'; me: Me; org: string }
 
@@ -16,6 +17,11 @@ function next(me: Me): Gate {
 /** Login → (admin: organization) → assistant. */
 export function Root() {
   const [gate, setGate] = useState<Gate>({ kind: 'loading' })
+  // Microphone asked once, before the assistant opens it (null = asking now).
+  const [micAllowed, setMicAllowed] = useState<boolean | null>(null)
+  useEffect(() => {
+    if (gate.kind === 'app' && micAllowed === null) void ensureMicPermission().then(setMicAllowed)
+  }, [gate.kind, micAllowed])
 
   useEffect(() => {
     restore().then((me) => setGate(me ? next(me) : { kind: 'login' }))
@@ -43,6 +49,7 @@ export function Root() {
       />
     )
   }
+  if (micAllowed === null) return <main className="auth-shell" />
   applyOrganization(gate.org)
-  return <App key={gate.org} />
+  return <App key={gate.org} micAllowed={micAllowed} />
 }

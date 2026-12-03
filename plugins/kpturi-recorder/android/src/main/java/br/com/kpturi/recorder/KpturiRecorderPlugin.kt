@@ -20,6 +20,7 @@ import com.getcapacitor.annotation.PermissionCallback
     permissions = [
         Permission(alias = "microphone", strings = [Manifest.permission.RECORD_AUDIO]),
         Permission(alias = "notifications", strings = [Manifest.permission.POST_NOTIFICATIONS]),
+        Permission(alias = "bluetooth", strings = [Manifest.permission.BLUETOOTH_CONNECT]),
     ],
 )
 class KpturiRecorderPlugin : Plugin(), RecorderListener {
