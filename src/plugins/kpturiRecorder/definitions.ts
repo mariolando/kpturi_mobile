@@ -1,0 +1,40 @@
+import type { PluginListenerHandle } from '@capacitor/core'
+
+export interface RecorderStartOptions {
+  sessionId: string
+  /** device_id of this phone (registered with the user's login). */
+  deviceId: string
+  vad: { speechRms: number; minPeakRms: number; silenceMs: number; maxSegmentMs: number }
+  /** Opus bitrate (default 32000). */
+  bitrate: number
+  /** Read every channel of a multichannel USB interface separately. */
+  multichannel: boolean
+  /** Preferred input (id from listInputs); default = the device microphone. */
+  inputId?: string
+}
+
+export interface SegmentReady {
+  channel: number
+  /** Relative to the app's data directory (Capacitor `Directory.Data`). */
+  filePath: string
+  /** ISO time the first sample was recorded (not the upload time). */
+  startedAt: string
+  durationSeconds: number
+  sampleRate: 16000
+  channels: 1
+  pcmSizeBytes: number
+}
+
+export interface LevelEvent { channel: number; rms: number; speaking: boolean }
+export interface InputChanged { inputName: string; channels: number }
+export interface AudioInput { id: string; name: string; channels: number }
+
+export interface KpturiRecorderPlugin {
+  start(options: RecorderStartOptions): Promise<{ channels: number; inputName: string }>
+  stop(): Promise<void>
+  listInputs(): Promise<{ inputs: AudioInput[] }>
+  addListener(event: 'segment', cb: (s: SegmentReady) => void): Promise<PluginListenerHandle>
+  addListener(event: 'level', cb: (l: LevelEvent) => void): Promise<PluginListenerHandle>
+  addListener(event: 'inputChanged', cb: (i: InputChanged) => void): Promise<PluginListenerHandle>
+  removeAllListeners(): Promise<void>
+}

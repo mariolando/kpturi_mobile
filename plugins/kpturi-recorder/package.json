@@ -1,0 +1,11 @@
+{
+  "name": "kpturi-recorder",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Native background recorder for KPTURI Assistente (Android foreground service / iOS AVAudioEngine). JS API lives in the app: src/plugins/kpturiRecorder.",
+  "capacitor": {
+    "android": { "src": "android" },
+    "ios": { "src": "ios" }
+  },
+  "peerDependencies": { "@capacitor/core": "^7.0.0" }
+}

@@ -4,6 +4,7 @@ import { authFetch } from './api'
 import { refresh } from './auth'
 import { CommandOutbox } from './commandOutbox'
 import { DiskQueue, memoryFs, type QueueFs } from './diskQueue'
+import { webRecordings } from '../plugins/kpturiRecorder/web'
 
 /** Files in the app's private data directory (paths are relative to it). */
 const capacitorFs: QueueFs = {
@@ -34,9 +35,24 @@ const capacitorFs: QueueFs = {
   },
 }
 
+/** Browser development: index in memory, audio from the web recorder. */
+function webFs(): QueueFs {
+  const mem = memoryFs()
+  return {
+    ...mem,
+    readBlob: async (path) => webRecordings.get(path) ?? mem.readBlob(path),
+    remove: async (path) => { webRecordings.delete(path); await mem.remove(path) },
+    rename: async (from, to) => {
+      const blob = webRecordings.get(from)
+      if (blob) { webRecordings.set(to, blob); webRecordings.delete(from); return }
+      await mem.rename(from, to)
+    },
+  }
+}
+
 /** Recorded segments → POST /mobile/audio/ingest with the user's login. */
 export const audioQueue = new DiskQueue({
-  fs: Capacitor.isNativePlatform() ? capacitorFs : memoryFs(),
+  fs: Capacitor.isNativePlatform() ? capacitorFs : webFs(),
   refresh,
   send: (entry, audio) => {
     const form = new FormData()

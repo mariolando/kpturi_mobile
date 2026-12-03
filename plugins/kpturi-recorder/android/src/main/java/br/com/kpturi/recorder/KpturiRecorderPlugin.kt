@@ -1,0 +1,113 @@
+package br.com.kpturi.recorder
+
+import android.Manifest
+import android.content.Intent
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.os.Build
+import com.getcapacitor.JSArray
+import com.getcapacitor.JSObject
+import com.getcapacitor.PermissionState
+import com.getcapacitor.Plugin
+import com.getcapacitor.PluginCall
+import com.getcapacitor.PluginMethod
+import com.getcapacitor.annotation.CapacitorPlugin
+import com.getcapacitor.annotation.Permission
+import com.getcapacitor.annotation.PermissionCallback
+
+@CapacitorPlugin(
+    name = "KpturiRecorder",
+    permissions = [
+        Permission(alias = "microphone", strings = [Manifest.permission.RECORD_AUDIO]),
+        Permission(alias = "notifications", strings = [Manifest.permission.POST_NOTIFICATIONS]),
+    ],
+)
+class KpturiRecorderPlugin : Plugin(), RecorderListener {
+
+    @PluginMethod
+    fun start(call: PluginCall) {
+        if (getPermissionState("microphone") != PermissionState.GRANTED) {
+            requestPermissionForAliases(arrayOf("microphone", "notifications"), call, "permissionsDone")
+            return
+        }
+        doStart(call)
+    }
+
+    @PermissionCallback
+    private fun permissionsDone(call: PluginCall) {
+        if (getPermissionState("microphone") != PermissionState.GRANTED) {
+            call.reject("Permissão de microfone negada. Libere o microfone nas configurações do aparelho.")
+            return
+        }
+        doStart(call)
+    }
+
+    private fun doStart(call: PluginCall) {
+        val vad = call.getObject("vad") ?: JSObject()
+        val opts = RecorderOptions(
+            sessionId = call.getString("sessionId") ?: return call.reject("sessionId obrigatório"),
+            deviceId = call.getString("deviceId") ?: return call.reject("deviceId obrigatório"),
+            vad = VadConfig(
+                speechRms = vad.optDouble("speechRms", 0.02),
+                minPeakRms = vad.optDouble("minPeakRms", 0.03),
+                silenceMs = vad.optInt("silenceMs", 900),
+                maxSegmentMs = vad.optInt("maxSegmentMs", 30_000),
+            ),
+            bitrate = call.getInt("bitrate") ?: 32000,
+            multichannel = call.getBoolean("multichannel") ?: false,
+            preferredInputId = call.getString("inputId")?.toIntOrNull(),
+        )
+        RecorderService.instance?.shutdown()
+        RecorderService.options = opts
+        RecorderService.listener = this
+        RecorderService.started = { channels, name ->
+            call.resolve(JSObject().put("channels", channels).put("inputName", name))
+        }
+        val intent = Intent(context, RecorderService::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent) else context.startService(intent)
+    }
+
+    @PluginMethod
+    fun stop(call: PluginCall) {
+        val svc = RecorderService.instance
+        if (svc == null) {
+            call.resolve()
+            return
+        }
+        Thread {
+            svc.shutdown()
+            call.resolve()
+        }.start()
+    }
+
+    @PluginMethod
+    fun listInputs(call: PluginCall) {
+        val am = context.getSystemService(AudioManager::class.java)
+        val arr = JSArray()
+        am.getDevices(AudioManager.GET_DEVICES_INPUTS)
+            .filter { it.type != AudioDeviceInfo.TYPE_TELEPHONY && it.type != AudioDeviceInfo.TYPE_REMOTE_SUBMIX }
+            .forEach {
+                arr.put(JSObject().put("id", it.id.toString()).put("name", it.productName.toString()).put("channels", it.channelCounts.maxOrNull() ?: 1))
+            }
+        call.resolve(JSObject().put("inputs", arr))
+    }
+
+    override fun onSegment(channel: Int, filePath: String, startedAt: String, durationSeconds: Double, pcmSizeBytes: Int) {
+        notifyListeners("segment", JSObject()
+            .put("channel", channel).put("filePath", filePath).put("startedAt", startedAt)
+            .put("durationSeconds", durationSeconds).put("sampleRate", 16000).put("channels", 1)
+            .put("pcmSizeBytes", pcmSizeBytes), true)
+    }
+
+    override fun onLevel(channel: Int, rms: Double, speaking: Boolean) {
+        notifyListeners("level", JSObject().put("channel", channel).put("rms", rms).put("speaking", speaking))
+    }
+
+    override fun onInputChanged(inputName: String, channels: Int) {
+        notifyListeners("inputChanged", JSObject().put("inputName", inputName).put("channels", channels))
+    }
+
+    override fun onError(message: String) {
+        notifyListeners("error", JSObject().put("message", message))
+    }
+}

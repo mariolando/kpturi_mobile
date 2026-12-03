@@ -1,0 +1,231 @@
+package br.com.kpturi.recorder
+
+import android.annotation.SuppressLint
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.media.AudioFormat
+import android.media.AudioManager
+import android.media.AudioRecord
+import android.media.MediaRecorder
+import android.os.Build
+import android.os.IBinder
+import android.os.PowerManager
+import android.util.Log
+import androidx.core.app.NotificationCompat
+import java.io.File
+import java.time.Instant
+import java.util.UUID
+import java.util.concurrent.Executors
+
+/** What the JS side asked for (set before the service starts). */
+data class RecorderOptions(
+    val sessionId: String,
+    val deviceId: String,
+    val vad: VadConfig,
+    val bitrate: Int,
+    val multichannel: Boolean,
+    val preferredInputId: Int?,
+)
+
+/** Service → plugin events. */
+interface RecorderListener {
+    fun onSegment(channel: Int, filePath: String, startedAt: String, durationSeconds: Double, pcmSizeBytes: Int)
+    fun onLevel(channel: Int, rms: Double, speaking: Boolean)
+    fun onInputChanged(inputName: String, channels: Int)
+    fun onError(message: String)
+}
+
+/**
+ * Foreground service (type microphone): keeps recording with the screen off.
+ * Reads 16 kHz PCM, one VAD segmenter per channel, and encodes each closed
+ * segment to `files/recordings/<uuid>.ogg` on a worker thread.
+ */
+class RecorderService : Service() {
+    companion object {
+        private const val TAG = "KpturiRecorder"
+        private const val CHANNEL_ID = "kpturi_recording"
+        private const val NOTIFICATION_ID = 4711
+        const val SAMPLE_RATE = 16000
+        const val FRAME = 320 // 20 ms
+
+        @Volatile var options: RecorderOptions? = null
+        @Volatile var listener: RecorderListener? = null
+        @Volatile var instance: RecorderService? = null
+        @Volatile var started: (channels: Int, inputName: String) -> Unit = { _, _ -> }
+
+        fun recordingsDir(context: Context): File = File(context.filesDir, "recordings").apply { mkdirs() }
+    }
+
+    private var thread: Thread? = null
+    @Volatile private var running = false
+    private val encoder = Executors.newSingleThreadExecutor()
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var audioManager: AudioManager? = null
+    private var record: AudioRecord? = null
+    private val deviceCallback = object : AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) = reportRoute()
+        override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) = reportRoute()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val opts = options ?: run { stopSelf(); return START_NOT_STICKY }
+        startInForeground()
+        instance = this
+        if (!running) begin(opts)
+        return START_NOT_STICKY
+    }
+
+    private fun startInForeground() {
+        val nm = getSystemService(NotificationManager::class.java)
+        if (nm.getNotificationChannel(CHANNEL_ID) == null) {
+            nm.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Gravação da reunião", NotificationManager.IMPORTANCE_LOW))
+        }
+        val launch = packageManager.getLaunchIntentForPackage(packageName)
+        val pending = launch?.let { PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE) }
+        val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setContentTitle("KPTURI gravando reunião")
+            .setContentText("O microfone está gravando a sessão.")
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setOngoing(true)
+            .setContentIntent(pending)
+            .build()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun begin(opts: RecorderOptions) {
+        audioManager = getSystemService(AudioManager::class.java)
+        val input = pickInput(opts)
+        val channels = if (opts.multichannel) (input?.channelCounts?.maxOrNull() ?: 1).coerceIn(1, 8) else 1
+        val format = AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(SAMPLE_RATE).apply {
+            if (channels > 1) setChannelIndexMask((1 shl channels) - 1) else setChannelMask(AudioFormat.CHANNEL_IN_MONO)
+        }.build()
+        val minBuf = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        val rec = try {
+            AudioRecord.Builder()
+                .setAudioSource(MediaRecorder.AudioSource.MIC)
+                .setAudioFormat(format)
+                .setBufferSizeInBytes(maxOf(minBuf, FRAME * 2 * channels) * 4)
+                .build()
+        } catch (e: Exception) {
+            listener?.onError("Não foi possível abrir o microfone: ${e.message}")
+            stopSelf()
+            return
+        }
+        input?.let { rec.setPreferredDevice(it) }
+        record = rec
+        val actualChannels = rec.channelCount
+        wakeLock = getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "kpturi:recording").apply { acquire(12 * 60 * 60 * 1000L) }
+        audioManager?.registerAudioDeviceCallback(deviceCallback, null)
+        running = true
+        rec.startRecording()
+        val name = rec.routedDevice?.productName?.toString() ?: input?.productName?.toString() ?: "Microfone do aparelho"
+        started(actualChannels, name)
+        thread = Thread({ loop(rec, opts, actualChannels) }, "kpturi-recorder").apply { start() }
+    }
+
+    private fun pickInput(opts: RecorderOptions): AudioDeviceInfo? {
+        val inputs = audioManager?.getDevices(AudioManager.GET_DEVICES_INPUTS) ?: return null
+        opts.preferredInputId?.let { id -> inputs.firstOrNull { it.id == id }?.let { return it } }
+        if (opts.multichannel) {
+            return inputs.filter { it.type == AudioDeviceInfo.TYPE_USB_DEVICE || it.type == AudioDeviceInfo.TYPE_USB_HEADSET }
+                .maxByOrNull { it.channelCounts.maxOrNull() ?: 1 }
+        }
+        return null
+    }
+
+    private fun loop(rec: AudioRecord, opts: RecorderOptions, channels: Int) {
+        val segmenters = (0 until channels).map { ch ->
+            VadSegmenter(opts.vad, SAMPLE_RATE) { seg -> encodeAsync(ch, seg, opts) }
+        }
+        val interleaved = ShortArray(FRAME * channels)
+        val frames = Array(channels) { ShortArray(FRAME) }
+        val t0 = System.currentTimeMillis()
+        var samples = 0L
+        var lastLevel = 0L
+        while (running) {
+            var read = 0
+            while (read < interleaved.size && running) {
+                val n = rec.read(interleaved, read, interleaved.size - read)
+                if (n < 0) { listener?.onError("Erro de leitura do microfone ($n)"); running = false; break }
+                read += n
+            }
+            if (read < interleaved.size) break
+            val frameStart = t0 + samples * 1000 / SAMPLE_RATE
+            for (i in 0 until FRAME) for (ch in 0 until channels) frames[ch][i] = interleaved[i * channels + ch]
+            for (ch in 0 until channels) segmenters[ch].feed(frames[ch], frameStart)
+            samples += FRAME
+            val now = System.currentTimeMillis()
+            if (now - lastLevel >= 100) {
+                lastLevel = now
+                for (ch in 0 until channels) listener?.onLevel(ch, segmenters[ch].lastRms, segmenters[ch].isSpeaking())
+            }
+        }
+        segmenters.forEach { it.flush() }
+    }
+
+    private fun encodeAsync(channel: Int, seg: VadSegmenter.Segment, opts: RecorderOptions) {
+        encoder.execute {
+            try {
+                val file = File(recordingsDir(this), "${UUID.randomUUID()}.ogg")
+                OpusSegmentEncoder.encode(seg.pcm, file, opts.bitrate)
+                val startedAt = Instant.ofEpochMilli(seg.startedAtMs).toString()
+                // Sidecar: lets the app recover segments whose event never reached JS.
+                val meta = org.json.JSONObject()
+                    .put("channel", channel).put("filePath", "recordings/${file.name}").put("startedAt", startedAt)
+                    .put("durationSeconds", seg.durationMs / 1000.0).put("pcmSizeBytes", seg.pcm.size * 2)
+                    .put("sessionId", opts.sessionId).put("deviceId", opts.deviceId)
+                File(file.parentFile, file.nameWithoutExtension + ".json").writeText(meta.toString())
+                listener?.onSegment(
+                    channel, "recordings/${file.name}", startedAt,
+                    seg.durationMs / 1000.0, seg.pcm.size * 2,
+                )
+            } catch (e: Exception) {
+                Log.e(TAG, "encode failed", e)
+                listener?.onError("Falha ao codificar um trecho: ${e.message}")
+            }
+        }
+    }
+
+    private fun reportRoute() {
+        val rec = record ?: return
+        val dev = rec.routedDevice
+        listener?.onInputChanged(dev?.productName?.toString() ?: "Microfone do aparelho", dev?.channelCounts?.maxOrNull() ?: 1)
+    }
+
+    /** Stops capture, closes the open segments and waits for the encoder. */
+    fun shutdown() {
+        running = false
+        thread?.join(3000)
+        runCatching { record?.stop() }
+        record?.release()
+        record = null
+        audioManager?.unregisterAudioDeviceCallback(deviceCallback)
+        encoder.shutdown()
+        encoder.awaitTermination(30, java.util.concurrent.TimeUnit.SECONDS)
+        wakeLock?.let { if (it.isHeld) it.release() }
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+        instance = null
+    }
+
+    override fun onDestroy() {
+        if (running) shutdown()
+        super.onDestroy()
+    }
+}
