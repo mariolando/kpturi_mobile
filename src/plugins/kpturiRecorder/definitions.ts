@@ -36,5 +36,7 @@ export interface KpturiRecorderPlugin {
   addListener(event: 'segment', cb: (s: SegmentReady) => void): Promise<PluginListenerHandle>
   addListener(event: 'level', cb: (l: LevelEvent) => void): Promise<PluginListenerHandle>
   addListener(event: 'inputChanged', cb: (i: InputChanged) => void): Promise<PluginListenerHandle>
+  /** Capture or encoding failed (the recorder retries capture by itself). */
+  addListener(event: 'error', cb: (e: { message: string }) => void): Promise<PluginListenerHandle>
   removeAllListeners(): Promise<void>
 }

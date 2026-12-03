@@ -84,10 +84,28 @@ class RecorderService : Service() {
         }
     }
 
+    /** Serializes begin / stop / restart / shutdown (they run on different threads). */
+    private val lock = Any()
+    @Volatile private var readRetries = 0
+
     private fun restartOnBuiltInMic(opts: RecorderOptions) {
-        stopCapture()
-        begin(opts.copy(multichannel = false, preferredInputId = null))
+        synchronized(lock) {
+            val current = currentOptions ?: return // already shut down
+            if (!current.multichannel) return // a second callback for the same unplug
+            stopCapture()
+            begin(opts.copy(multichannel = false, preferredInputId = null))
+        }
         listener?.onInputChanged("Microfone do aparelho", 1)
+    }
+
+    /** The mic stopped delivering audio (e.g. taken by another app): reopen it. */
+    private fun restartAfterReadError() {
+        Thread.sleep(1000L * readRetries.coerceAtMost(5))
+        synchronized(lock) {
+            val opts = currentOptions ?: return
+            stopCapture()
+            begin(opts)
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -96,7 +114,7 @@ class RecorderService : Service() {
         val opts = options ?: run { stopSelf(); return START_NOT_STICKY }
         startInForeground()
         instance = this
-        if (!running) begin(opts)
+        synchronized(lock) { if (!running) begin(opts) }
         return START_NOT_STICKY
     }
 
@@ -176,14 +194,16 @@ class RecorderService : Service() {
         val t0 = System.currentTimeMillis()
         var samples = 0L
         var lastLevel = 0L
+        var readFailed = false
         while (running) {
             var read = 0
             while (read < interleaved.size && running) {
                 val n = rec.read(interleaved, read, interleaved.size - read)
-                if (n < 0) { listener?.onError("Erro de leitura do microfone ($n)"); running = false; break }
+                if (n < 0) { readFailed = true; break }
                 read += n
             }
-            if (read < interleaved.size) break
+            if (readFailed || read < interleaved.size) break
+            if (samples == SAMPLE_RATE * 30L) readRetries = 0 // healthy again for 30 s
             val frameStart = t0 + samples * 1000 / SAMPLE_RATE
             Deinterleave.split(interleaved, channels, FRAME, frames)
             for (ch in 0 until channels) segmenters[ch].feed(frames[ch], frameStart)
@@ -195,6 +215,11 @@ class RecorderService : Service() {
             }
         }
         segmenters.forEach { it.flush() }
+        if (readFailed && running) {
+            readRetries += 1
+            listener?.onError("O microfone parou de enviar áudio. Tentando reabrir (tentativa $readRetries)…")
+            Thread({ restartAfterReadError() }, "kpturi-recorder-retry").start()
+        }
     }
 
     private fun encodeAsync(channel: Int, seg: VadSegmenter.Segment, opts: RecorderOptions) {
@@ -229,7 +254,7 @@ class RecorderService : Service() {
     /** Stops reading (closing open segments) but keeps the service alive. */
     private fun stopCapture() {
         running = false
-        thread?.join(3000)
+        if (Thread.currentThread() != thread) thread?.join(3000)
         thread = null
         runCatching { record?.stop() }
         record?.release()
@@ -240,8 +265,10 @@ class RecorderService : Service() {
 
     /** Stops capture, closes the open segments and waits for the encoder. */
     fun shutdown() {
-        currentOptions = null
-        stopCapture()
+        synchronized(lock) {
+            currentOptions = null
+            stopCapture()
+        }
         encoder.shutdown()
         encoder.awaitTermination(30, java.util.concurrent.TimeUnit.SECONDS)
         stopForeground(STOP_FOREGROUND_REMOVE)

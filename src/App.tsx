@@ -995,7 +995,10 @@ function App() {
       setSessionStartedAt(s.started_at ? Date.parse(s.started_at) : Date.now())
       setCanEnd(s.can_end)
       setStage('running')
-      await meeting.begin(s.session_id, { onEnded: () => window.dispatchEvent(new Event(ENDED_REMOTELY)) })
+      await meeting.begin(s.session_id, {
+        onEnded: () => window.dispatchEvent(new Event(ENDED_REMOTELY)),
+        onError: (message) => addAssistantRef.current(`Atenção na gravação: ${message}`),
+      })
       window.dispatchEvent(new Event(RECORDING_STARTED))
       addAssistant(`Você entrou na sessão “${s.title}”. Este celular está gravando como microfone.`)
     } catch (error) {

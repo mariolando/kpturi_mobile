@@ -14,7 +14,9 @@ export const NO_ORG_MESSAGE = 'Usuário sem organização. Fale com o administra
 
 let access: string | null = null
 let current: Me | null = null
-let refreshing: Promise<boolean> | null = null
+/** ok = new token; expired = must log in again; unavailable = network/server down, try later. */
+export type RefreshResult = 'ok' | 'expired' | 'unavailable'
+let refreshing: Promise<RefreshResult> | null = null
 
 async function post(path: string, body: unknown): Promise<Response> {
   return fetch(`${BASE_URL}${path}`, {
@@ -81,30 +83,44 @@ export async function getAccessToken(): Promise<string | null> {
   return access
 }
 
-/** Rotates the refresh token. One request at a time; false = must log in again. */
-export function refresh(): Promise<boolean> {
-  refreshing ??= (async () => {
+/**
+ * Rotates the refresh token, one request at a time. Only a 401 from the
+ * server ends the login; a network error or 5xx keeps it (the caller retries
+ * later), so a flaky connection never throws the user out mid-meeting.
+ */
+export function refreshSession(): Promise<RefreshResult> {
+  refreshing ??= (async (): Promise<RefreshResult> => {
     try {
       const refresh_token = await secureStore.get(K_REFRESH)
-      if (!refresh_token) return false
-      const res = await post('/auth/refresh', { refresh_token, device_id: await getDeviceId() })
+      if (!refresh_token) return 'expired'
+      let res: Response
+      try {
+        res = await post('/auth/refresh', { refresh_token, device_id: await getDeviceId() })
+      } catch {
+        return 'unavailable'
+      }
       if (res.status === 401) {
         await clear()
-        return false
+        return 'expired'
       }
-      if (!res.ok) return false
+      if (!res.ok) return 'unavailable'
       const body = await res.json()
       access = body.access_token
       await secureStore.set(K_ACCESS, body.access_token)
       await secureStore.set(K_REFRESH, body.refresh_token)
-      return true
+      return 'ok'
     } catch {
-      return false
+      return 'unavailable'
     } finally {
       refreshing = null
     }
   })()
   return refreshing
+}
+
+/** true = new access token. */
+export async function refresh(): Promise<boolean> {
+  return (await refreshSession()) === 'ok'
 }
 
 export function me(): Me | null {

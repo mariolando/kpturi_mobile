@@ -10,7 +10,10 @@ export const RECORDING_STARTED = 'meeting:recording'
 /** Starts recording the session with this phone's microphone. */
 export function startPhoneRecording(sessionId: string, report: (text: string) => void): void {
   meeting
-    .begin(sessionId, { onEnded: () => window.dispatchEvent(new Event(ENDED_REMOTELY)) })
+    .begin(sessionId, {
+      onEnded: () => window.dispatchEvent(new Event(ENDED_REMOTELY)),
+      onError: (message) => report(`Atenção na gravação: ${message}`),
+    })
     .then(() => window.dispatchEvent(new Event(RECORDING_STARTED)))
     .catch((error) => {
       console.error('[meeting] failed to start recording', error)

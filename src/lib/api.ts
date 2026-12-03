@@ -167,7 +167,7 @@ export type MicSlot = { number: number; device_id: string }
 export type SetupParticipant = { device_id: string; name: string; user_id?: string | null; role: string }
 
 import { BASE_URL } from './config'
-import { getAccessToken, refresh } from './auth'
+import { getAccessToken, refreshSession } from './auth'
 
 export { BASE_URL }
 
@@ -185,11 +185,13 @@ export async function authFetch(path: string, init: RequestInit = {}): Promise<R
   }
   const first = await send()
   if (first.status !== 401) return first
-  if (await refresh()) {
+  const renewed = await refreshSession()
+  if (renewed === 'ok') {
     const second = await send()
     if (second.status !== 401) return second
   }
-  window.dispatchEvent(new Event('auth:expired'))
+  // Network down while renewing: keep the login, the caller retries later.
+  if (renewed !== 'unavailable') window.dispatchEvent(new Event('auth:expired'))
   return first
 }
 

@@ -11,6 +11,8 @@
  * `queue/rejected/` and log it, never delete.
  */
 
+export type RefreshResult = 'ok' | 'expired' | 'unavailable'
+
 export type SegmentMetadata = {
   segment_id: string
   device_id: string
@@ -46,7 +48,7 @@ const REJECTED = 'queue/rejected'
 type Options = {
   fs: QueueFs
   send: (entry: QueueEntry, audio: Blob) => Promise<Response>
-  refresh: () => Promise<boolean>
+  refresh: () => Promise<RefreshResult>
   setTimer?: (fn: () => void, ms: number) => unknown
   clearTimer?: (handle: unknown) => void
   log?: (message: string, extra?: unknown) => void
@@ -164,9 +166,13 @@ export class DiskQueue {
         continue
       }
       if (outcome === 'auth') {
-        if (await this.opts.refresh()) continue
-        this.pausedForLogin = true
-        return
+        const renewed = await this.opts.refresh()
+        if (renewed === 'ok') continue
+        if (renewed === 'expired') {
+          this.pausedForLogin = true
+          return
+        }
+        // Couldn't reach the server to renew: same backoff as a network error.
       }
       entry.attempts += 1
       await this.save()

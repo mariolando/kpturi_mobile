@@ -36,7 +36,10 @@ object OpusSegmentEncoder {
                 var outputDone = false
                 var samplesIn = 0L
                 val info = MediaCodec.BufferInfo()
+                // A stuck codec must not block every later segment on the single encoder thread.
+                val deadline = System.nanoTime() + (10_000L + pcm.size * 1000L / SAMPLE_RATE) * 1_000_000L
                 while (!outputDone) {
+                    if (System.nanoTime() > deadline) throw IllegalStateException("encoder sem resposta")
                     if (!inputDone) {
                         val idx = codec.dequeueInputBuffer(TIMEOUT_US)
                         if (idx >= 0) {

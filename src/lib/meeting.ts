@@ -55,6 +55,12 @@ export const meeting = createMeetingRecorder({
   org: currentOrg,
   platform: () => Capacitor.getPlatform(),
   hub: mobileHub,
+  discard: async (filePath) => {
+    if (!Capacitor.isNativePlatform()) return
+    for (const path of [filePath, filePath.replace(/\.[^./]+$/, '.json')]) {
+      await Filesystem.deleteFile({ path, directory: Directory.Data }).catch(() => undefined)
+    }
+  },
 })
 
 /**

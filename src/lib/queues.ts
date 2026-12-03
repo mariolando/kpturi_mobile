@@ -1,7 +1,7 @@
 import { Capacitor } from '@capacitor/core'
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem'
 import { authFetch } from './api'
-import { refresh } from './auth'
+import { refreshSession } from './auth'
 import { CommandOutbox } from './commandOutbox'
 import { DiskQueue, memoryFs, type QueueFs } from './diskQueue'
 import { webRecordings } from '../plugins/kpturiRecorder/web'
@@ -53,7 +53,7 @@ function webFs(): QueueFs {
 /** Recorded segments → POST /mobile/audio/ingest with the user's login. */
 export const audioQueue = new DiskQueue({
   fs: Capacitor.isNativePlatform() ? capacitorFs : webFs(),
-  refresh,
+  refresh: refreshSession,
   send: (entry, audio) => {
     const form = new FormData()
     form.append('audio', audio, `${entry.id}.ogg`)

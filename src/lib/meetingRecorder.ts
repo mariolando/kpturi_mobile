@@ -20,6 +20,8 @@ export type MeetingDeps = {
     endSession(sessionId: string): Promise<Response>
   }
   queue: { enqueue(item: { filePath: string; metadata: SegmentMetadata }): Promise<void> }
+  /** Deletes a segment the hub dropped (file + sidecar), so it is never recovered later. */
+  discard?: (filePath: string) => Promise<void>
   outbox: { push(cmd: Command): Promise<void> }
   deviceId: () => Promise<string>
   me: () => Me | null
@@ -81,6 +83,7 @@ export function createMeetingRecorder(deps: MeetingDeps) {
     }
     const metadata = hub ? hub.onSegment(s, base) : base
     if (metadata) void deps.queue.enqueue({ filePath: s.filePath, metadata })
+    else void deps.discard?.(s.filePath).catch(() => undefined)
   }
 
   async function stopRecorder(): Promise<void> {
@@ -103,7 +106,7 @@ export function createMeetingRecorder(deps: MeetingDeps) {
       return () => levelListeners.delete(cb)
     },
 
-    async begin(id: string, opts: { onEnded: () => void }): Promise<{ channels: number; inputName: string }> {
+    async begin(id: string, opts: { onEnded: () => void; onError?: (message: string) => void }): Promise<{ channels: number; inputName: string }> {
       if (running) await stopRecorder()
       sessionId = id
       await register()
@@ -118,6 +121,7 @@ export function createMeetingRecorder(deps: MeetingDeps) {
           levelListeners.forEach((cb) => cb(l))
         }),
         await deps.recorder.addListener('inputChanged', (i: InputChanged) => hub?.onInputChanged(i)),
+        await deps.recorder.addListener('error', (e: { message: string }) => opts.onError?.(e.message)),
       ]
       const started = await deps.recorder.start({
         sessionId: id,

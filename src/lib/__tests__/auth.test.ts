@@ -110,6 +110,23 @@ describe('auth', () => {
     expect(await auth.getAccessToken()).toBeNull()
   })
 
+  it('network error while renewing keeps the login (no auth:expired)', async () => {
+    mockFetch((url) => {
+      if (url.endsWith('/auth/login')) return json(200, LOGIN_OK)
+      if (url.endsWith('/auth/refresh')) throw new TypeError('Failed to fetch')
+      return json(401, { detail: 'expired' })
+    })
+    const { auth, api } = await freshModules()
+    await auth.login('ana', 'x')
+    const expired = vi.fn()
+    window.addEventListener('auth:expired', expired)
+    const res = await api.authFetch('/assistant/context')
+    window.removeEventListener('auth:expired', expired)
+    expect(res.status).toBe(401)
+    expect(expired).not.toHaveBeenCalled()
+    expect(await auth.getAccessToken()).toBe('acc-1')
+  })
+
   it('logout revokes the refresh token and clears the session', async () => {
     mockFetch((url) => (url.endsWith('/auth/login') ? json(200, LOGIN_OK) : new Response(null, { status: 204 })))
     const { auth } = await freshModules()

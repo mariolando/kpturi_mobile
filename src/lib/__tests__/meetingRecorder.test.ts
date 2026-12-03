@@ -37,10 +37,11 @@ function deps(over: Partial<MeetingDeps> = {}) {
 
 describe('meetingRecorder', () => {
   it('begin registers device then starts recorder with voice_tuning', async () => {
-    const { d, calls } = deps()
+    const { d, calls, listeners } = deps()
     const rec = createMeetingRecorder(d)
     await rec.begin('s1', { onEnded: () => undefined })
     expect(calls).toEqual(['registerDevice', 'registerMic', 'start'])
+    expect(Object.keys(listeners)).toContain('error')
     expect(d.api.registerDevice).toHaveBeenCalledWith({ device_id: 'phone-1', name: 'Celular de Ana Souza', platform: 'android', organization_id: 'org-1' })
     expect(d.api.registerMic).toHaveBeenCalledWith('phone-1', { mic_id: 'ch0', name: 'Ana Souza' })
     expect(d.recorder.start).toHaveBeenCalledWith(expect.objectContaining({
@@ -63,6 +64,20 @@ describe('meetingRecorder', () => {
         started_at: '2026-12-03T10:00:01.500Z', duration_seconds: 3.2, sample_rate: 16000, channels: 1, pcm_size_bytes: 102400,
       },
     })
+  })
+
+  it('segment dropped by the hub is deleted, never queued', async () => {
+    const discard = vi.fn(async () => undefined)
+    const hub = {
+      setup: vi.fn(async () => undefined), expectedChannels: () => 2, started: vi.fn(),
+      onLevel: vi.fn(), onInputChanged: vi.fn(), onSegment: vi.fn(() => null),
+    }
+    const { d, listeners } = deps({ discard, hub: () => hub })
+    const rec = createMeetingRecorder(d)
+    await rec.begin('s1', { onEnded: () => undefined })
+    listeners.segment({ channel: 1, filePath: 'recordings/x.ogg', startedAt: '2026-12-03T10:00:00Z', durationSeconds: 2, sampleRate: 16000, channels: 1, pcmSizeBytes: 64000 })
+    await vi.waitFor(() => expect(discard).toHaveBeenCalledWith('recordings/x.ogg'))
+    expect(d.queue.enqueue).not.toHaveBeenCalled()
   })
 
   it('status ended triggers finish and keeps queue', async () => {

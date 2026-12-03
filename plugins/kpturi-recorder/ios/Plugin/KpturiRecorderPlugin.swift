@@ -209,8 +209,13 @@ public class KpturiRecorderPlugin: CAPPlugin, CAPBridgedPlugin {
                 self.engine.stop()
                 self.segmenters.forEach { $0.flush() }
                 self.multichannel = false
-                _ = try? self.startCapture(channels: 1)
-                self.notifyListeners("inputChanged", data: ["inputName": input?.portName ?? "Microfone do aparelho", "channels": 1])
+                do {
+                    try self.startCapture(channels: 1)
+                    self.notifyListeners("inputChanged", data: ["inputName": input?.portName ?? "Microfone do aparelho", "channels": 1])
+                } catch {
+                    self.running = false
+                    self.notifyListeners("error", data: ["message": "Não foi possível continuar no microfone do aparelho: \(error.localizedDescription)"])
+                }
             }
             return
         }

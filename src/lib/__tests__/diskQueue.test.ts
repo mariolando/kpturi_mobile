@@ -12,7 +12,7 @@ function harness(fs: QueueFs, responses: Array<number | 'network'>) {
     if (next === 'network') throw new TypeError('Failed to fetch')
     return new Response(JSON.stringify({ status: 'accepted' }), { status: next })
   })
-  const refresh = vi.fn(async () => true)
+  const refresh = vi.fn(async (): Promise<'ok' | 'expired' | 'unavailable'> => 'ok')
   const q = new DiskQueue({
     fs, send, refresh,
     setTimer: (fn, ms) => { timers.push({ fn, ms }); return timers.length },
@@ -66,7 +66,7 @@ describe('diskQueue', () => {
   it('401 with failed refresh pauses until the next login', async () => {
     const fs = memoryFs({ 'rec/a.ogg': 'AAA' })
     const h = harness(fs, [401, 202])
-    h.refresh.mockResolvedValueOnce(false)
+    h.refresh.mockResolvedValueOnce('expired')
     await h.q.start()
     await h.q.enqueue({ filePath: 'rec/a.ogg', metadata: META('a') })
     await h.q.idle()
@@ -74,6 +74,18 @@ describe('diskQueue', () => {
     expect(await h.q.pending()).toBe(1)
     h.q.resumeAfterLogin()
     await h.q.idle()
+    expect(await h.q.pending()).toBe(0)
+  })
+
+  it('401 with the server unreachable for renewal retries later instead of pausing', async () => {
+    const fs = memoryFs({ 'rec/a.ogg': 'AAA' })
+    const h = harness(fs, [401, 202])
+    h.refresh.mockResolvedValueOnce('unavailable')
+    await h.q.start()
+    await h.q.enqueue({ filePath: 'rec/a.ogg', metadata: META('a') })
+    await h.q.idle()
+    expect(h.timers).toHaveLength(1)
+    await h.tick()
     expect(await h.q.pending()).toBe(0)
   })
 
