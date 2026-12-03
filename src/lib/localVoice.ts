@@ -37,6 +37,8 @@ export type LocalResult = {
 const MODEL_NAME = 'vosk-model-small-pt-0.3'
 const TARGET_RATE = 16000
 const LOAD_TIMEOUT_MS = 180_000
+/** Slower than this on the first audio → the phone can't run Vosk well: use the server. */
+export const FIRST_INFERENCE_MAX_MS = 1500
 
 export function localVoiceEnabled(): boolean {
   const env = String(import.meta.env.VITE_KPTURI_LOCAL_VOICE ?? '').toLowerCase()
@@ -78,6 +80,8 @@ export class LocalVoiceEngine {
   private vadRms = 0.015
   private speechStartAt = 0
   private lastSpeechAt = 0
+  private firstFedAt = 0
+  private inferenceChecked = false
 
   onStatus(cb: (s: LocalVoiceStatus) => void): () => void {
     this.statusListeners.add(cb)
@@ -96,6 +100,25 @@ export class LocalVoiceEngine {
 
   get ready(): boolean {
     return this.status === 'ready'
+  }
+
+  /** First audio handed to the recognizer (starts the latency check). */
+  markFed(now = performance.now()) {
+    if (!this.firstFedAt && !this.inferenceChecked) this.firstFedAt = now
+  }
+
+  /** First answer from the recognizer: too slow → fall back to the server. */
+  markAnswered(now = performance.now()) {
+    if (this.inferenceChecked || !this.firstFedAt) return
+    this.inferenceChecked = true
+    const ms = now - this.firstFedAt
+    if (ms > FIRST_INFERENCE_MAX_MS) {
+      console.warn(`[LOCAL-VOICE] primeira inferência levou ${Math.round(ms)} ms — usando o servidor`)
+      this.setActive(false)
+      this.model?.terminate()
+      this.model = null
+      this.setStatus('failed')
+    }
   }
 
   setVadThreshold(rms: number) {
@@ -245,11 +268,13 @@ export class LocalVoiceEngine {
     rec.setWords(true)
     rec.on('partialresult', (msg) => {
       if (rec !== this.rec || msg.event !== 'partialresult') return
+      this.markAnswered()
       const text = msg.result.partial?.trim() ?? ''
       if (text) this.emit({ text, final: false, confidence: 1 })
     })
     rec.on('result', (msg) => {
       if (rec !== this.rec || msg.event !== 'result') return
+      this.markAnswered()
       const words = msg.result.result ?? []
       const confidence = words.length ? Math.min(...words.map((w) => w.conf)) : 0
       const result = this.makeResult(msg.result.text?.trim() ?? '', true, confidence)
@@ -337,6 +362,7 @@ export class LocalVoiceEngine {
       }
     }
     try {
+      this.markFed()
       rec.acceptWaveformFloat(out, TARGET_RATE)
     } catch (error) {
       console.warn('[LOCAL-VOICE] acceptWaveform falhou', error)

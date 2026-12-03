@@ -67,10 +67,12 @@ import { MoreMenu } from './components/MoreMenu'
 import { AdminDialog, type AdminStart } from './components/AdminDialog'
 import { ActiveSessions } from './components/ActiveSessions'
 import { HubChannels } from './components/HubChannels'
+import { AppSettings } from './components/AppSettings'
 import { initHub, mobileHub, renameChannel } from './lib/hub'
 import { App as CapApp } from '@capacitor/app'
 import { mobileApi, type ActiveSession } from './lib/meeting'
-import { ENDED_REMOTELY, meeting } from './lib/phoneRecording'
+import { ENDED_REMOTELY, RECORDING_STARTED, meeting } from './lib/phoneRecording'
+import { Capacitor } from '@capacitor/core'
 import { cacheOfflineSecret, cachedOfflineSecret } from './lib/adminAuth'
 
 function App() {
@@ -93,6 +95,7 @@ function App() {
   const [canEnd, setCanEnd] = useState(true)
   const [activeList, setActiveList] = useState<ActiveSession[] | null>(null)
   const [hubOpen, setHubOpen] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   useEffect(() => { void initHub() }, [])
   const [interpreting, setInterpreting] = useState(false)
   // Detected synchronously so the very first paint already uses the cheap
@@ -993,6 +996,7 @@ function App() {
       setCanEnd(s.can_end)
       setStage('running')
       await meeting.begin(s.session_id, { onEnded: () => window.dispatchEvent(new Event(ENDED_REMOTELY)) })
+      window.dispatchEvent(new Event(RECORDING_STARTED))
       addAssistant(`Você entrou na sessão “${s.title}”. Este celular está gravando como microfone.`)
     } catch (error) {
       addAssistant(`Não consegui entrar na sessão: ${error instanceof Error ? error.message : 'erro desconhecido'}`)
@@ -1037,6 +1041,26 @@ function App() {
     return () => window.removeEventListener(ENDED_REMOTELY, ended)
   }, [])
 
+  // iPhone: the WebView mic can't share the input with the native recorder,
+  // so voice commands pause while the meeting is being recorded.
+  const pausedForRecordingRef = useRef(false)
+  useEffect(() => {
+    const onRecording = () => {
+      if (Capacitor.getPlatform() !== 'ios' || mutedRef.current) return
+      pausedForRecordingRef.current = true
+      setMuted(true)
+      addAssistantRef.current('Comandos de voz pausados durante a gravação. Use o menu ⋯ para encerrar.')
+    }
+    window.addEventListener(RECORDING_STARTED, onRecording)
+    return () => window.removeEventListener(RECORDING_STARTED, onRecording)
+  }, [])
+  useEffect(() => {
+    if (stage !== 'running' && pausedForRecordingRef.current) {
+      pausedForRecordingRef.current = false
+      setMuted(false)
+    }
+  }, [stage])
+
   // Wake word and command listening only in the foreground; the meeting keeps
   // recording in the background through the native recorder.
   useEffect(() => {
@@ -1054,10 +1078,7 @@ function App() {
   }, [])
   const onCopyLink = useStable(copyGuestLink)
   const onTouchStart = useStable(() => beginSetup('nova reunião'))
-  const onOpenSettings = useStable(() => {
-    setAdminStart(null)
-    setAdminOpen(true)
-  })
+  const onOpenSettings = useStable(() => setSettingsOpen(true))
   const onCloseAdmin = useStable(() => {
     setAdminOpen(false)
     setAdminStart(null)
@@ -1186,6 +1207,15 @@ function App() {
         />
       )}
       {hubOpen && <HubChannels onClose={() => setHubOpen(false)} />}
+      {settingsOpen && (
+        <AppSettings
+          organizationName={context?.organizations.find((o) => o.id === draft.organization_id)?.name ?? ''}
+          pending={outbox.count}
+          running={stage === 'running'}
+          onHub={() => setHubOpen(true)}
+          onClose={() => setSettingsOpen(false)}
+        />
+      )}
       {activeList && (
         <ActiveSessions sessions={activeList} busy={starting} onJoin={(s) => void joinSession(s)} onClose={() => setActiveList(null)} />
       )}

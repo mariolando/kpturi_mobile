@@ -1692,3 +1692,12 @@ h2 { margin: 0; font-size: 21px; letter-spacing: -.03em; }
 .hub-level span { display: block; height: 100%; background: var(--green); transition: width .1s linear; }
 .hub-mute { flex: none; width: 48px; height: 48px; border-radius: 999px; display: grid; place-items: center; background: var(--lavender); color: var(--primary); }
 .hub-mute.muted { background: rgba(239,68,68,.12); color: var(--red); }
+
+/* Phone settings */
+.app-settings dl { margin: 0 0 12px; display: flex; flex-direction: column; gap: 8px; }
+.app-settings dl div { display: flex; justify-content: space-between; gap: 12px; padding: 12px 14px; border-radius: 14px; background: rgba(248,245,255,.9); }
+.app-settings dt { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+.app-settings dd { margin: 0; font-weight: 700; text-align: right; }
+.app-settings-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.app-settings-actions button { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 16px; border-radius: 14px; background: #ede9fe; color: var(--primary-dark); font-weight: 700; }
+.app-settings-actions .danger { background: rgba(239,68,68,.1); color: #dc2626; }
