@@ -56,6 +56,7 @@ export async function login(username: string, password: string): Promise<Me> {
   await secureStore.set(K_ACCESS, body.access_token)
   if (body.refresh_token) await secureStore.set(K_REFRESH, body.refresh_token)
   await secureStore.set(K_ME, JSON.stringify(me))
+  window.dispatchEvent(new Event('auth:login'))
   return me
 }
 

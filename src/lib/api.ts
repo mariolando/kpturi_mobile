@@ -339,7 +339,8 @@ export const kpturiApi = {
       new Blob([JSON.stringify(metadata)], { type: 'application/json' }),
       'metadata.json',
     )
-    return request<{ segment_id: string; status: string }>('/audio/ingest', {
+    // Phones send with the user's login (no device API key in the app).
+    return request<{ segment_id: string; status: string }>('/mobile/audio/ingest', {
       method: 'POST',
       body: form,
     })

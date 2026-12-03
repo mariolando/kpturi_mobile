@@ -13,6 +13,7 @@ import {
 import { useMicLevel } from './lib/useMicLevel'
 import { useStable } from './lib/useStable'
 import { startSegmentOutbox } from './lib/outbox'
+import { startQueues } from './lib/queues'
 import { useOutboxStats } from './lib/useOutbox'
 import { ASSISTANT_MIC_HINT, MicHub, resolveCommandMic } from './lib/micHub'
 import { parseMicVoiceCommand, numberedRecordMics } from './lib/micVoiceCommands'
@@ -68,7 +69,7 @@ import { cacheOfflineSecret, cachedOfflineSecret } from './lib/adminAuth'
 
 function App() {
   const outbox = useOutboxStats()
-  useEffect(() => { startSegmentOutbox() }, [])
+  useEffect(() => { startSegmentOutbox(); startQueues() }, [])
   const [stage, setStage] = useState<Stage>('home')
   const [draft, setDraft] = useState<AssistantDraft>(initialDraft)
   const [context, setContext] = useState<AssistantContext | null>(null)
