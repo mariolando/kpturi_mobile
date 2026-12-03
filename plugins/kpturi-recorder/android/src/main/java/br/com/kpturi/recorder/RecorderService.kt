@@ -70,9 +70,24 @@ class RecorderService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
     private var audioManager: AudioManager? = null
     private var record: AudioRecord? = null
+    private var inputId: Int? = null
+    private var currentOptions: RecorderOptions? = null
     private val deviceCallback = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) = reportRoute()
-        override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) = reportRoute()
+        override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) {
+            val opts = currentOptions
+            if (opts != null && opts.multichannel && removed.any { it.id == inputId }) {
+                // USB interface unplugged mid-meeting: keep the session going
+                // on the phone's own mic (channel 0) instead of stopping.
+                Thread { restartOnBuiltInMic(opts) }.start()
+            } else reportRoute()
+        }
+    }
+
+    private fun restartOnBuiltInMic(opts: RecorderOptions) {
+        stopCapture()
+        begin(opts.copy(multichannel = false, preferredInputId = null))
+        listener?.onInputChanged("Microfone do aparelho", 1)
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -127,6 +142,8 @@ class RecorderService : Service() {
             return
         }
         input?.let { rec.setPreferredDevice(it) }
+        inputId = input?.id
+        currentOptions = opts
         record = rec
         val actualChannels = rec.channelCount
         wakeLock = getSystemService(PowerManager::class.java)
@@ -136,6 +153,7 @@ class RecorderService : Service() {
         rec.startRecording()
         val name = rec.routedDevice?.productName?.toString() ?: input?.productName?.toString() ?: "Microfone do aparelho"
         started(actualChannels, name)
+        started = { _, _ -> }
         thread = Thread({ loop(rec, opts, actualChannels) }, "kpturi-recorder").apply { start() }
     }
 
@@ -167,7 +185,7 @@ class RecorderService : Service() {
             }
             if (read < interleaved.size) break
             val frameStart = t0 + samples * 1000 / SAMPLE_RATE
-            for (i in 0 until FRAME) for (ch in 0 until channels) frames[ch][i] = interleaved[i * channels + ch]
+            Deinterleave.split(interleaved, channels, FRAME, frames)
             for (ch in 0 until channels) segmenters[ch].feed(frames[ch], frameStart)
             samples += FRAME
             val now = System.currentTimeMillis()
@@ -208,17 +226,24 @@ class RecorderService : Service() {
         listener?.onInputChanged(dev?.productName?.toString() ?: "Microfone do aparelho", dev?.channelCounts?.maxOrNull() ?: 1)
     }
 
-    /** Stops capture, closes the open segments and waits for the encoder. */
-    fun shutdown() {
+    /** Stops reading (closing open segments) but keeps the service alive. */
+    private fun stopCapture() {
         running = false
         thread?.join(3000)
+        thread = null
         runCatching { record?.stop() }
         record?.release()
         record = null
         audioManager?.unregisterAudioDeviceCallback(deviceCallback)
+        wakeLock?.let { if (it.isHeld) it.release() }
+    }
+
+    /** Stops capture, closes the open segments and waits for the encoder. */
+    fun shutdown() {
+        currentOptions = null
+        stopCapture()
         encoder.shutdown()
         encoder.awaitTermination(30, java.util.concurrent.TimeUnit.SECONDS)
-        wakeLock?.let { if (it.isHeld) it.release() }
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
         instance = null

@@ -66,6 +66,8 @@ import { SetupPanel } from './components/SetupPanel'
 import { MoreMenu } from './components/MoreMenu'
 import { AdminDialog, type AdminStart } from './components/AdminDialog'
 import { ActiveSessions } from './components/ActiveSessions'
+import { HubChannels } from './components/HubChannels'
+import { initHub, mobileHub, renameChannel } from './lib/hub'
 import { App as CapApp } from '@capacitor/app'
 import { mobileApi, type ActiveSession } from './lib/meeting'
 import { ENDED_REMOTELY, meeting } from './lib/phoneRecording'
@@ -90,6 +92,8 @@ function App() {
   // Phone joined someone else's session: it may leave, only the creator ends.
   const [canEnd, setCanEnd] = useState(true)
   const [activeList, setActiveList] = useState<ActiveSession[] | null>(null)
+  const [hubOpen, setHubOpen] = useState(false)
+  useEffect(() => { void initHub() }, [])
   const [interpreting, setInterpreting] = useState(false)
   // Detected synchronously so the very first paint already uses the cheap
   // (no blur / no animation) styles on the Pi — no extra render, no flash.
@@ -541,6 +545,23 @@ function App() {
   }, [stage, muted, speaking, localReady, wakeGrammar])
 
   async function handleMicCommand(text: string): Promise<boolean> {
+    const usb = mobileHub()
+    if (!micHubRef.current && usb) {
+      const inputs = usb.channelConfig().map((c, i) => ({ micId: `ch${i}`, label: c.name, name: c.name, role: 'record' as const }))
+      const command = parseMicVoiceCommand(text, inputs)
+      if (!command) return false
+      if (command.kind === 'list') addAssistant(inputs.map((m, i) => `Microfone ${i + 1}: ${m.name}.`).join(' '))
+      else if (command.kind === 'rename-not-found') addAssistant(`Não consegui identificar o microfone ${command.ref}. Diga “listar microfones” para consultar os números.`)
+      else {
+        try {
+          await renameChannel(command.number - 1, command.name)
+          addAssistant(`Microfone ${command.number} renomeado para ${command.name}. O nome foi salvo no servidor.`)
+        } catch {
+          addAssistant('Não consegui salvar o nome do microfone. Verifique a conexão e tente novamente.')
+        }
+      }
+      return true
+    }
     const hub = micHubRef.current
     if (!hub) return false
     const command = parseMicVoiceCommand(text, hub.getInputs())
@@ -1005,6 +1026,7 @@ function App() {
   }
   const onLeave = useStable(() => void leaveSession())
   const onJoin = useStable(() => void openJoin())
+  const onHub = useStable(() => setHubOpen(true))
 
   useEffect(() => {
     const ended = () => {
@@ -1159,9 +1181,11 @@ function App() {
           onEnd={onEnd}
           onLeave={canEnd ? undefined : onLeave}
           onJoin={onJoin}
+          onHub={onHub}
           onSettings={onOpenSettings}
         />
       )}
+      {hubOpen && <HubChannels onClose={() => setHubOpen(false)} />}
       {activeList && (
         <ActiveSessions sessions={activeList} busy={starting} onJoin={(s) => void joinSession(s)} onClose={() => setActiveList(null)} />
       )}

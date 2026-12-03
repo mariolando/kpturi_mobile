@@ -25,6 +25,7 @@ async function mockApi(page) {
     const ok = (body) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
     if (p === '/auth/login') return ok({ access_token: 'a', refresh_token: 'r', user_id: 'u1', username: 'ana', name: 'Ana Souza', role: 'user', organization_id: 'org-1' })
     if (p.startsWith('/assistant/context')) return ok(CONTEXT)
+    if (p === '/mobile/users') return ok([{ id: 'u1', name: 'Ana Souza' }, { id: 'u2', name: 'Bruno Lima' }])
     if (p === '/assistant/setup/start') return ok({ session_id: 's1', title: 'Sessão Ordinária nº 12', guest_links: [] })
     if (p.startsWith('/assistant/setup')) {
       setupTurns += 1
@@ -66,6 +67,11 @@ try {
     await shot('home')
     await page.click('.more-menu-toggle')
     await shot('menu')
+    await page.click('text=Hub de microfones')
+    await page.click('.hub-switch input')
+    await shot('hub')
+    await page.click('.sheet-head .icon-button')
+    await page.click('.more-menu-toggle')
     await page.click('text=Iniciar reunião')
     await shot('draft')
     await page.fill('.composer input', 'sim')

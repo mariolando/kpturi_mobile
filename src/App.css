@@ -1675,3 +1675,20 @@ h2 { margin: 0; font-size: 21px; letter-spacing: -.03em; }
 .active-sessions small { color: var(--muted); }
 .join-button { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 16px; border-radius: 16px; background: var(--primary); color: #fff; font-weight: 700; }
 .join-button:disabled { opacity: .6; }
+
+/* USB multichannel hub */
+.hub-switch { display: flex; align-items: center; gap: 12px; min-height: 48px; font-weight: 700; }
+.hub-switch input { width: 24px; height: 24px; accent-color: var(--primary); }
+.hub-count { display: flex; align-items: center; gap: 12px; margin: 8px 0 12px; font-weight: 600; }
+.hub-channels select, .hub-channels .hub-channel-fields input {
+  min-height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: 12px; background: #fff; color: var(--text); font-size: 16px;
+}
+.hub-channel-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.hub-channel-list li { display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 18px; background: rgba(248,245,255,.9); border: 2px solid transparent; }
+.hub-channel-list li.active { border-color: var(--primary); }
+.hub-channel-number { flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--lavender); color: var(--primary-dark); font-weight: 800; }
+.hub-channel-fields { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.hub-level { height: 6px; border-radius: 3px; background: #ede9fe; overflow: hidden; }
+.hub-level span { display: block; height: 100%; background: var(--green); transition: width .1s linear; }
+.hub-mute { flex: none; width: 48px; height: 48px; border-radius: 999px; display: grid; place-items: center; background: var(--lavender); color: var(--primary); }
+.hub-mute.muted { background: rgba(239,68,68,.12); color: var(--red); }

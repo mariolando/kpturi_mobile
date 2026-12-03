@@ -32,6 +32,8 @@ public class KpturiRecorderPlugin: CAPPlugin, CAPBridgedPlugin {
     private var bitrate = 32000
     private var sessionId = ""
     private var deviceId = ""
+    private var vadConfig = VadConfig(speechRms: 0.02, minPeakRms: 0.03, silenceMs: 900, maxSegmentMs: 30000)
+    private var multichannel = false
 
     private var recordingsDir: URL {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -65,7 +67,8 @@ public class KpturiRecorderPlugin: CAPPlugin, CAPBridgedPlugin {
             silenceMs: (vad["silenceMs"] as? Int) ?? 900,
             maxSegmentMs: (vad["maxSegmentMs"] as? Int) ?? 30000)
         bitrate = call.getInt("bitrate") ?? 32000
-        let multichannel = call.getBool("multichannel") ?? false
+        multichannel = call.getBool("multichannel") ?? false
+        vadConfig = cfg
 
         let session = AVAudioSession.sharedInstance()
         do {
@@ -85,36 +88,46 @@ public class KpturiRecorderPlugin: CAPPlugin, CAPBridgedPlugin {
             return
         }
 
+        do {
+            let channels = try startCapture(channels: multichannel ? nil : 1)
+            running = true
+            NotificationCenter.default.addObserver(self, selector: #selector(routeChanged(_:)), name: AVAudioSession.routeChangeNotification, object: nil)
+            NotificationCenter.default.addObserver(self, selector: #selector(interrupted(_:)), name: AVAudioSession.interruptionNotification, object: nil)
+            call.resolve(["channels": channels, "inputName": session.currentRoute.inputs.first?.portName ?? "Microfone do aparelho"])
+        } catch {
+            call.reject("Não foi possível iniciar a gravação: \(error.localizedDescription)")
+        }
+    }
+
+    /// Installs the tap and starts the engine. `channels` nil = every channel
+    /// of the current input (multichannel interface).
+    @discardableResult
+    private func startCapture(channels wanted: Int?) throws -> Int {
         let input = engine.inputNode
         let hwFormat = input.inputFormat(forBus: 0)
-        let channels = multichannel ? Int(hwFormat.channelCount) : 1
+        let channels = max(1, wanted ?? Int(hwFormat.channelCount))
         guard let target = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: Double(Self.sampleRate), channels: 1, interleaved: true),
               let monoIn = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: hwFormat.sampleRate, channels: 1, interleaved: false) else {
-            call.reject("Formato de áudio indisponível")
-            return
+            throw NSError(domain: "KpturiRecorder", code: 1, userInfo: [NSLocalizedDescriptionKey: "Formato de áudio indisponível"])
         }
         converters = (0..<channels).compactMap { _ in AVAudioConverter(from: monoIn, to: target) }
         pendingSamples = Array(repeating: [], count: channels)
+        let cfg = vadConfig
         segmenters = (0..<channels).map { ch in
             VadSegmenter(cfg, sampleRate: Self.sampleRate) { [weak self] seg in self?.encode(channel: ch, seg) }
         }
         samplesDone = 0
         t0Ms = Int64(Date().timeIntervalSince1970 * 1000)
-
         input.installTap(onBus: 0, bufferSize: 4096, format: hwFormat) { [weak self] buffer, _ in
             self?.work.async { self?.process(buffer, monoIn: monoIn, target: target) }
         }
-        NotificationCenter.default.addObserver(self, selector: #selector(routeChanged), name: AVAudioSession.routeChangeNotification, object: nil)
-        NotificationCenter.default.addObserver(self, selector: #selector(interrupted(_:)), name: AVAudioSession.interruptionNotification, object: nil)
         do {
             try engine.start()
         } catch {
             input.removeTap(onBus: 0)
-            call.reject("Não foi possível iniciar a gravação: \(error.localizedDescription)")
-            return
+            throw error
         }
-        running = true
-        call.resolve(["channels": channels, "inputName": session.currentRoute.inputs.first?.portName ?? "Microfone do aparelho"])
+        return channels
     }
 
     private func process(_ buffer: AVAudioPCMBuffer, monoIn: AVAudioFormat, target: AVAudioFormat) {
@@ -185,9 +198,22 @@ public class KpturiRecorderPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    @objc private func routeChanged() {
+    @objc private func routeChanged(_ note: Notification) {
         let route = AVAudioSession.sharedInstance().currentRoute
         let input = route.inputs.first
+        let reason = (note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt).flatMap(AVAudioSession.RouteChangeReason.init)
+        if running && multichannel && reason == .oldDeviceUnavailable {
+            // USB interface unplugged: keep the meeting going on the built-in mic.
+            work.async {
+                self.engine.inputNode.removeTap(onBus: 0)
+                self.engine.stop()
+                self.segmenters.forEach { $0.flush() }
+                self.multichannel = false
+                _ = try? self.startCapture(channels: 1)
+                self.notifyListeners("inputChanged", data: ["inputName": input?.portName ?? "Microfone do aparelho", "channels": 1])
+            }
+            return
+        }
         notifyListeners("inputChanged", data: [
             "inputName": input?.portName ?? "Microfone do aparelho",
             "channels": input?.channels?.count ?? 1,

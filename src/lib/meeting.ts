@@ -5,6 +5,7 @@ import { authFetch, kpturiApi } from './api'
 import { currentOrg, getDeviceId, me } from './auth'
 import { createMeetingRecorder } from './meetingRecorder'
 import { audioQueue, commandOutbox } from './queues'
+import { mobileHub } from './hub'
 import type { SegmentMetadata } from './diskQueue'
 
 async function json<T>(res: Response): Promise<T> {
@@ -53,6 +54,7 @@ export const meeting = createMeetingRecorder({
   me,
   org: currentOrg,
   platform: () => Capacitor.getPlatform(),
+  hub: mobileHub,
 })
 
 /**

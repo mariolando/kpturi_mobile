@@ -8,7 +8,7 @@ import type { PluginListenerHandle } from '@capacitor/core'
 import type { Me } from './auth'
 import type { Command } from './commandOutbox'
 import type { SegmentMetadata } from './diskQueue'
-import type { KpturiRecorderPlugin, LevelEvent, SegmentReady } from '../plugins/kpturiRecorder/definitions'
+import type { InputChanged, KpturiRecorderPlugin, LevelEvent, SegmentReady } from '../plugins/kpturiRecorder/definitions'
 
 export type MeetingDeps = {
   recorder: Pick<KpturiRecorderPlugin, 'start' | 'stop' | 'addListener'>
@@ -27,9 +27,18 @@ export type MeetingDeps = {
   platform: () => string
   setInterval?: (fn: () => void, ms: number) => unknown
   clearInterval?: (handle: unknown) => void
-  /** Multichannel hub (Task 13): decides per segment; null = drop it. */
-  routeSegment?: (s: SegmentReady, base: SegmentMetadata) => SegmentMetadata | null
-  multichannel?: () => boolean
+  /** Multichannel USB interface as a hub (mobileHub), when switched on. */
+  hub?: () => HubLike | null
+}
+
+export type HubLike = {
+  setup(channels: number): Promise<void>
+  expectedChannels(): number
+  started(channels: number, inputName: string): void
+  onLevel(l: LevelEvent): void
+  onInputChanged(i: InputChanged): void
+  /** Metadata to upload, or null (muted channel / bleed of another mic). */
+  onSegment(s: SegmentReady, base: SegmentMetadata): SegmentMetadata | null
 }
 
 export const STATUS_POLL_MS = 5000
@@ -44,6 +53,7 @@ export function createMeetingRecorder(deps: MeetingDeps) {
   let handles: PluginListenerHandle[] = []
   let running = false
   let lastVoiceAt = 0
+  let hub: HubLike | null = null
   const levelListeners = new Set<(l: LevelEvent) => void>()
 
   /** Registers this phone and its mic in the organization (idempotent). */
@@ -69,7 +79,7 @@ export function createMeetingRecorder(deps: MeetingDeps) {
       channels: s.channels,
       pcm_size_bytes: s.pcmSizeBytes,
     }
-    const metadata = deps.routeSegment ? deps.routeSegment(s, base) : base
+    const metadata = hub ? hub.onSegment(s, base) : base
     if (metadata) void deps.queue.enqueue({ filePath: s.filePath, metadata })
   }
 
@@ -97,19 +107,23 @@ export function createMeetingRecorder(deps: MeetingDeps) {
       if (running) await stopRecorder()
       sessionId = id
       await register()
+      hub = deps.hub?.() ?? null
+      if (hub) await hub.setup(hub.expectedChannels())
       const tuning = (await deps.api.voiceTuning().catch(() => null)) ?? {}
       handles = [
         await deps.recorder.addListener('segment', onSegment),
         await deps.recorder.addListener('level', (l: LevelEvent) => {
           if (l.speaking) lastVoiceAt = Date.now()
+          hub?.onLevel(l)
           levelListeners.forEach((cb) => cb(l))
         }),
+        await deps.recorder.addListener('inputChanged', (i: InputChanged) => hub?.onInputChanged(i)),
       ]
       const started = await deps.recorder.start({
         sessionId: id,
         deviceId: phoneId,
         bitrate: 32000,
-        multichannel: deps.multichannel?.() ?? false,
+        multichannel: hub !== null,
         vad: {
           speechRms: tuning.vad_speech_rms ?? 0.02,
           minPeakRms: tuning.vad_min_peak_rms ?? 0.03,
@@ -117,6 +131,7 @@ export function createMeetingRecorder(deps: MeetingDeps) {
           maxSegmentMs: MAX_SEGMENT_MS,
         },
       })
+      hub?.started(started.channels, started.inputName)
       running = true
       poll = every(() => {
         deps.api.sessionStatus(id).then(async (s) => {
