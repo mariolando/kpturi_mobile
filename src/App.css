@@ -1701,3 +1701,8 @@ h2 { margin: 0; font-size: 21px; letter-spacing: -.03em; }
 .app-settings-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
 .app-settings-actions button { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 16px; border-radius: 14px; background: #ede9fe; color: var(--primary-dark); font-weight: 700; }
 .app-settings-actions .danger { background: rgba(239,68,68,.1); color: #dc2626; }
+
+/* Organization mics: mute / rename from the phone */
+.device-controls { margin-left: auto; display: inline-flex; gap: 6px; }
+.device-controls button { width: 44px; height: 44px; border-radius: 999px; display: grid; place-items: center; background: var(--lavender); color: var(--primary); }
+.device-controls button.muted { background: rgba(239,68,68,.12); color: var(--red); }
