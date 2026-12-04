@@ -60,6 +60,8 @@ class RecorderService : Service() {
         @Volatile var listener: RecorderListener? = null
         @Volatile var instance: RecorderService? = null
         @Volatile var started: (channels: Int, inputName: String) -> Unit = { _, _ -> }
+        /** Logged in: keep the app alive in the background (wake word, uploads, presence). */
+        @Volatile var keepAlive = false
 
         fun recordingsDir(context: Context): File = File(context.filesDir, "recordings").apply { mkdirs() }
     }
@@ -111,23 +113,62 @@ class RecorderService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val opts = options ?: run { stopSelf(); return START_NOT_STICKY }
-        startInForeground()
+        val opts = options
+        if (opts == null && !keepAlive) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        startInForeground(recording = opts != null)
         instance = this
-        synchronized(lock) { if (!running) begin(opts) }
+        if (opts != null) synchronized(lock) { if (!running) begin(opts) } else holdStandby()
         return START_NOT_STICKY
     }
 
-    private fun startInForeground() {
+    /** Standby (no meeting): CPU stays on so the app keeps listening and syncing with the screen off. */
+    private var standbyLock: PowerManager.WakeLock? = null
+
+    private fun holdStandby() {
+        if (standbyLock?.isHeld == true) return
+        standbyLock = getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "kpturi:standby").apply { acquire(24 * 60 * 60 * 1000L) }
+    }
+
+    private fun releaseStandby() {
+        standbyLock?.let { if (it.isHeld) it.release() }
+        standbyLock = null
+    }
+
+    fun isCapturing(): Boolean = running
+
+    /**
+     * Meeting over: stops capture, waits for the last segments to be encoded,
+     * then stays alive in standby (logged in) or stops the service.
+     */
+    fun finishRecording() {
+        synchronized(lock) {
+            currentOptions = null
+            stopCapture()
+        }
+        runCatching { encoder.submit {}.get(60, java.util.concurrent.TimeUnit.SECONDS) }
+        options = null
+        if (keepAlive) {
+            startInForeground(recording = false)
+            holdStandby()
+        } else {
+            shutdown()
+        }
+    }
+
+    private fun startInForeground(recording: Boolean) {
         val nm = getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel(CHANNEL_ID) == null) {
-            nm.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Gravação da reunião", NotificationManager.IMPORTANCE_LOW))
+            nm.createNotificationChannel(NotificationChannel(CHANNEL_ID, "KPTURI", NotificationManager.IMPORTANCE_LOW))
         }
         val launch = packageManager.getLaunchIntentForPackage(packageName)
         val pending = launch?.let { PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE) }
         val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("KPTURI gravando reunião")
-            .setContentText("O microfone está gravando a sessão.")
+            .setContentTitle(if (recording) "KPTURI gravando reunião" else "KPTURI ativo")
+            .setContentText(if (recording) "O microfone está gravando a sessão." else "Ouvindo “Hey KPTURI” e sincronizando em segundo plano.")
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setOngoing(true)
             .setContentIntent(pending)
@@ -269,6 +310,7 @@ class RecorderService : Service() {
             currentOptions = null
             stopCapture()
         }
+        releaseStandby()
         encoder.shutdown()
         encoder.awaitTermination(30, java.util.concurrent.TimeUnit.SECONDS)
         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -277,7 +319,7 @@ class RecorderService : Service() {
     }
 
     override fun onDestroy() {
-        if (running) shutdown()
+        if (running || standbyLock != null) shutdown()
         super.onDestroy()
     }
 }

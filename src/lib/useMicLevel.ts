@@ -1,3 +1,4 @@
+import { pageHidden } from './background'
 import { useEffect, useRef, useState } from 'preact/hooks'
 
 /**
@@ -71,7 +72,7 @@ export function useMicLevel({
         const data = new Uint8Array(analyser.frequencyBinCount)
 
         const tick = () => {
-          if (pausedRef.current || document.hidden) return
+          if (pausedRef.current || pageHidden()) return
           analyser!.getByteTimeDomainData(data)
           let sum = 0
           for (let i = 0; i < data.length; i += 1) {
@@ -88,7 +89,7 @@ export function useMicLevel({
     }
 
     function suspendIfHidden() {
-      if (document.hidden) {
+      if (pageHidden()) {
         audioCtx?.suspend().catch(() => {})
       } else {
         audioCtx?.resume().catch(() => {})

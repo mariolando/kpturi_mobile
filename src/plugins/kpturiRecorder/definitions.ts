@@ -38,6 +38,8 @@ export interface KpturiRecorderPlugin {
   start(options: RecorderStartOptions): Promise<{ channels: number; inputName: string }>
   stop(): Promise<void>
   listInputs(): Promise<{ inputs: AudioInput[] }>
+  /** Android: keeps the app alive in the background while logged in. iOS/web: no-op (active=false). */
+  keepAlive(options: { enabled: boolean }): Promise<{ active: boolean }>
   addListener(event: 'segment', cb: (s: SegmentReady) => void): Promise<PluginListenerHandle>
   addListener(event: 'level', cb: (l: LevelEvent) => void): Promise<PluginListenerHandle>
   addListener(event: 'inputChanged', cb: (i: InputChanged) => void): Promise<PluginListenerHandle>

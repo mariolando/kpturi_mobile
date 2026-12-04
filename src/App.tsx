@@ -70,6 +70,7 @@ import { HubChannels } from './components/HubChannels'
 import { AppSettings } from './components/AppSettings'
 import { initHub, mobileHub, renameChannel } from './lib/hub'
 import { MIC_BLOCKED_MESSAGE } from './lib/micPermission'
+import { backgroundActive } from './lib/background'
 import { App as CapApp } from '@capacitor/app'
 import { mobileApi, presence, type ActiveSession } from './lib/meeting'
 import { ENDED_REMOTELY, RECORDING_STARTED, meeting } from './lib/phoneRecording'
@@ -1081,6 +1082,8 @@ function App({ micAllowed = true }: { micAllowed?: boolean }) {
   useEffect(() => {
     let pausedByBackground = false
     const sub = CapApp.addListener('appStateChange', ({ isActive }) => {
+      // Kept alive in the background (Android): keep listening and reporting.
+      if (backgroundActive()) return
       // Portal: offline while the app is in the background (unless recording).
       if (!isActive && !meeting.active()) void presence.goOffline()
       if (isActive) void presence.start()

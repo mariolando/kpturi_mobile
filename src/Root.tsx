@@ -6,6 +6,7 @@ import { currentOrg, logout, restore, setAdminOrg, type Me } from './lib/auth'
 import { applyOrganization } from './lib/appHelpers'
 import { ensureMicPermission } from './lib/micPermission'
 import { presence } from './lib/meeting'
+import { enableBackground } from './lib/background'
 
 type Gate = { kind: 'loading' } | { kind: 'login'; notice?: string } | { kind: 'org'; me: Me } | { kind: 'app'; me: Me; org: string }
 
@@ -21,14 +22,20 @@ export function Root() {
   // Microphone asked once, before the assistant opens it (null = asking now).
   const [micAllowed, setMicAllowed] = useState<boolean | null>(null)
   useEffect(() => {
-    if (gate.kind === 'app' && micAllowed === null) void ensureMicPermission().then(setMicAllowed)
+    if (gate.kind === 'app' && micAllowed === null) {
+      void ensureMicPermission().then(async (ok) => {
+        if (ok) await enableBackground(true)
+        setMicAllowed(ok)
+      })
+    }
   }, [gate.kind, micAllowed])
 
   useEffect(() => {
     restore().then((me) => setGate(me ? next(me) : { kind: 'login' }))
     const expired = () => setGate({ kind: 'login', notice: 'Sua sessão expirou. Entre novamente.' })
     const changeOrg = () => setGate((g) => (g.kind === 'app' && g.me.role === 'admin' ? { kind: 'org', me: g.me } : g))
-    const signOut = () => void presence.goOffline().then(logout).then(() => setGate({ kind: 'login' }))
+    const signOut = () =>
+      void presence.goOffline().then(() => enableBackground(false)).then(logout).then(() => setGate({ kind: 'login' }))
     window.addEventListener('auth:expired', expired)
     window.addEventListener('app:change-org', changeOrg)
     window.addEventListener('app:logout', signOut)

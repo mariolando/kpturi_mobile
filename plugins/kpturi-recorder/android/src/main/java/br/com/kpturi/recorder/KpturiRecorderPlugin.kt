@@ -58,7 +58,7 @@ class KpturiRecorderPlugin : Plugin(), RecorderListener {
             multichannel = call.getBoolean("multichannel") ?: false,
             preferredInputId = call.getString("inputId")?.toIntOrNull(),
         )
-        RecorderService.instance?.shutdown()
+        RecorderService.instance?.let { if (it.isCapturing()) it.finishRecording() }
         RecorderService.options = opts
         RecorderService.listener = this
         RecorderService.started = { channels, name ->
@@ -76,9 +76,31 @@ class KpturiRecorderPlugin : Plugin(), RecorderListener {
             return
         }
         Thread {
-            svc.shutdown()
+            svc.finishRecording()
             call.resolve()
         }.start()
+    }
+
+    /** Logged in → keep the app alive in the background (foreground service, notification "KPTURI ativo"). */
+    @PluginMethod
+    fun keepAlive(call: PluginCall) {
+        val enabled = call.getBoolean("enabled") ?: true
+        RecorderService.keepAlive = enabled
+        val svc = RecorderService.instance
+        if (enabled) {
+            if (getPermissionState("microphone") != PermissionState.GRANTED) {
+                call.resolve(JSObject().put("active", false))
+                return
+            }
+            if (svc == null) {
+                val intent = Intent(context, RecorderService::class.java)
+                context.startForegroundService(intent)
+            }
+            call.resolve(JSObject().put("active", true))
+        } else {
+            if (svc != null && !svc.isCapturing()) Thread { svc.shutdown() }.start()
+            call.resolve(JSObject().put("active", false))
+        }
     }
 
     @PluginMethod

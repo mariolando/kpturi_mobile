@@ -20,6 +20,7 @@
  */
 
 import type { KaldiRecognizer, Model } from 'vosk-browser'
+import { pageHidden } from './background'
 
 export type LocalVoiceStatus = 'disabled' | 'idle' | 'loading' | 'ready' | 'failed'
 
@@ -233,7 +234,7 @@ export class LocalVoiceEngine {
     if (want && !this.connected) {
       this.source.connect(this.proc)
       this.connected = true
-      if (this.ctx?.state === 'suspended' && !document.hidden) this.ctx.resume().catch(() => {})
+      if (this.ctx?.state === 'suspended' && !pageHidden()) this.ctx.resume().catch(() => {})
     } else if (!want && this.connected) {
       this.source.disconnect()
       this.connected = false
@@ -334,7 +335,7 @@ export class LocalVoiceEngine {
 
   private handleAudio(buffer: AudioBuffer) {
     const rec = this.rec
-    if (!rec || !this.active || document.hidden) return
+    if (!rec || !this.active || pageHidden()) return
     const input = buffer.getChannelData(0)
     const rate = buffer.sampleRate
     let sum = 0

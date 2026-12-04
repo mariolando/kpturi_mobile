@@ -8,7 +8,7 @@ import type { AudioInput, KpturiRecorderPlugin, PermissionStatus, RecorderStartO
  */
 export const webRecordings = new Map<string, Blob>()
 
-export class KpturiRecorderWeb extends WebPlugin implements Pick<KpturiRecorderPlugin, 'start' | 'stop' | 'listInputs' | 'checkPermissions' | 'requestPermissions'> {
+export class KpturiRecorderWeb extends WebPlugin implements Pick<KpturiRecorderPlugin, 'start' | 'stop' | 'listInputs' | 'checkPermissions' | 'requestPermissions' | 'keepAlive'> {
   private stream: MediaStream | null = null
   private recorder: MediaRecorder | null = null
   private levelTimer: ReturnType<typeof setInterval> | null = null
@@ -80,6 +80,10 @@ export class KpturiRecorderWeb extends WebPlugin implements Pick<KpturiRecorderP
     } catch {
       return { microphone: 'denied' }
     }
+  }
+
+  async keepAlive(): Promise<{ active: boolean }> {
+    return { active: false }
   }
 
   async listInputs(): Promise<{ inputs: AudioInput[] }> {

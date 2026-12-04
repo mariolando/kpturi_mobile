@@ -16,7 +16,13 @@ public class KpturiRecorderPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "listInputs", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "checkPermissions", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "requestPermissions", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "keepAlive", returnType: CAPPluginReturnPromise),
     ]
+
+    /// iOS only allows background audio while recording (the meeting): no standby mode.
+    @objc func keepAlive(_ call: CAPPluginCall) {
+        call.resolve(["active": false])
+    }
 
     private func micState() -> String {
         switch AVAudioSession.sharedInstance().recordPermission {
