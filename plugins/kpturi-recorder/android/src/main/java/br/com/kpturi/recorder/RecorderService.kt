@@ -33,12 +33,14 @@ data class RecorderOptions(
     val bitrate: Int,
     val multichannel: Boolean,
     val preferredInputId: Int?,
+    /** Mic check: levels only, nothing is recorded or encoded. */
+    val meterOnly: Boolean = false,
 )
 
 /** Service → plugin events. */
 interface RecorderListener {
     fun onSegment(channel: Int, filePath: String, startedAt: String, durationSeconds: Double, pcmSizeBytes: Int)
-    fun onLevel(channel: Int, rms: Double, speaking: Boolean)
+    fun onLevel(channel: Int, rms: Double, peak: Double, speaking: Boolean)
     fun onInputChanged(inputName: String, channels: Int)
     fun onError(message: String)
 }
@@ -228,8 +230,12 @@ class RecorderService : Service() {
 
     private fun loop(rec: AudioRecord, opts: RecorderOptions, channels: Int) {
         val segmenters = (0 until channels).map { ch ->
-            VadSegmenter(opts.vad, SAMPLE_RATE) { seg -> encodeAsync(ch, seg, opts) }
+            VadSegmenter(opts.vad, SAMPLE_RATE) { seg -> if (!opts.meterOnly) encodeAsync(ch, seg, opts) }
         }
+        // Level meter per 100 ms window: RMS and peak of every sample, per channel.
+        val sumSq = DoubleArray(channels)
+        val peak = DoubleArray(channels)
+        var windowSamples = 0
         val interleaved = ShortArray(FRAME * channels)
         val frames = Array(channels) { ShortArray(FRAME) }
         val t0 = System.currentTimeMillis()
@@ -247,12 +253,27 @@ class RecorderService : Service() {
             if (samples == SAMPLE_RATE * 30L) readRetries = 0 // healthy again for 30 s
             val frameStart = t0 + samples * 1000 / SAMPLE_RATE
             Deinterleave.split(interleaved, channels, FRAME, frames)
-            for (ch in 0 until channels) segmenters[ch].feed(frames[ch], frameStart)
+            for (ch in 0 until channels) {
+                segmenters[ch].feed(frames[ch], frameStart)
+                for (v in frames[ch]) {
+                    val x = v / 32768.0
+                    sumSq[ch] += x * x
+                    val a = kotlin.math.abs(x)
+                    if (a > peak[ch]) peak[ch] = a
+                }
+            }
+            windowSamples += FRAME
             samples += FRAME
             val now = System.currentTimeMillis()
             if (now - lastLevel >= 100) {
                 lastLevel = now
-                for (ch in 0 until channels) listener?.onLevel(ch, segmenters[ch].lastRms, segmenters[ch].isSpeaking())
+                for (ch in 0 until channels) {
+                    val rms = kotlin.math.sqrt(sumSq[ch] / windowSamples)
+                    listener?.onLevel(ch, rms, peak[ch], segmenters[ch].isSpeaking())
+                    sumSq[ch] = 0.0
+                    peak[ch] = 0.0
+                }
+                windowSamples = 0
             }
         }
         segmenters.forEach { it.flush() }

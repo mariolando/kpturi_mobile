@@ -57,6 +57,7 @@ class KpturiRecorderPlugin : Plugin(), RecorderListener {
             bitrate = call.getInt("bitrate") ?: 32000,
             multichannel = call.getBoolean("multichannel") ?: false,
             preferredInputId = call.getString("inputId")?.toIntOrNull(),
+            meterOnly = call.getBoolean("meterOnly") ?: false,
         )
         RecorderService.instance?.let { if (it.isCapturing()) it.finishRecording() }
         RecorderService.options = opts
@@ -162,8 +163,8 @@ class KpturiRecorderPlugin : Plugin(), RecorderListener {
             .put("pcmSizeBytes", pcmSizeBytes), true)
     }
 
-    override fun onLevel(channel: Int, rms: Double, speaking: Boolean) {
-        notifyListeners("level", JSObject().put("channel", channel).put("rms", rms).put("speaking", speaking))
+    override fun onLevel(channel: Int, rms: Double, peak: Double, speaking: Boolean) {
+        notifyListeners("level", JSObject().put("channel", channel).put("rms", rms).put("peak", peak).put("speaking", speaking))
     }
 
     override fun onInputChanged(inputName: String, channels: Int) {

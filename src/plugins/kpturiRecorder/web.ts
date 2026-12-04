@@ -26,7 +26,8 @@ export class KpturiRecorderWeb extends WebPlugin implements Pick<KpturiRecorderP
     this.levelTimer = setInterval(() => {
       analyser.getFloatTimeDomainData(buf)
       const rms = Math.sqrt(buf.reduce((s, v) => s + v * v, 0) / buf.length)
-      this.notifyListeners('level', { channel: 0, rms, speaking: rms >= o.vad.speechRms })
+      const peak = buf.reduce((m, v) => Math.max(m, Math.abs(v)), 0)
+      this.notifyListeners('level', { channel: 0, rms, peak, speaking: rms >= o.vad.speechRms })
     }, 100)
     this.recordChunk(o)
     return { channels: 1, inputName: track?.label || 'Microfone' }
@@ -40,6 +41,7 @@ export class KpturiRecorderWeb extends WebPlugin implements Pick<KpturiRecorderP
     this.recorder = rec
     rec.ondataavailable = (e) => e.data.size && chunks.push(e.data)
     rec.onstop = () => {
+      if (o.meterOnly) return
       const blob = new Blob(chunks, { type: 'audio/webm' })
       const filePath = `web/${crypto.randomUUID()}.webm`
       webRecordings.set(filePath, blob)

@@ -79,6 +79,11 @@ public class KpturiRecorderPlugin: CAPPlugin, CAPBridgedPlugin {
     private var deviceId = ""
     private var vadConfig = VadConfig(speechRms: 0.02, minPeakRms: 0.03, silenceMs: 900, maxSegmentMs: 30000)
     private var multichannel = false
+    /// Mic check: levels only, nothing is recorded or encoded.
+    private var meterOnly = false
+    private var sumSq: [Double] = []
+    private var peaks: [Double] = []
+    private var windowSamples = 0
 
     private var recordingsDir: URL {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -113,6 +118,7 @@ public class KpturiRecorderPlugin: CAPPlugin, CAPBridgedPlugin {
             maxSegmentMs: (vad["maxSegmentMs"] as? Int) ?? 30000)
         bitrate = call.getInt("bitrate") ?? 32000
         multichannel = call.getBool("multichannel") ?? false
+        meterOnly = call.getBool("meterOnly") ?? false
         vadConfig = cfg
 
         let session = AVAudioSession.sharedInstance()
@@ -198,23 +204,39 @@ public class KpturiRecorderPlugin: CAPPlugin, CAPBridgedPlugin {
         // Feed every channel frame by frame, in lock-step, with the same clock.
         while pendingSamples.allSatisfy({ $0.count >= Self.frame }) && !pendingSamples.isEmpty {
             let start = t0Ms + samplesDone * 1000 / Int64(Self.sampleRate)
+            if sumSq.count != segmenters.count {
+                sumSq = Array(repeating: 0, count: segmenters.count)
+                peaks = Array(repeating: 0, count: segmenters.count)
+                windowSamples = 0
+            }
             for ch in 0..<segmenters.count {
                 let frame = Array(pendingSamples[ch].prefix(Self.frame))
                 pendingSamples[ch].removeFirst(Self.frame)
                 segmenters[ch].feed(frame, frameStartMs: start)
+                for v in frame {
+                    let x = Double(v) / 32768.0
+                    sumSq[ch] += x * x
+                    peaks[ch] = max(peaks[ch], abs(x))
+                }
             }
+            windowSamples += Self.frame
             samplesDone += Int64(Self.frame)
         }
         let now = Int64(Date().timeIntervalSince1970 * 1000)
         if now - lastLevelMs >= 100 {
             lastLevelMs = now
             for (ch, s) in segmenters.enumerated() {
-                notifyListeners("level", data: ["channel": ch, "rms": s.lastRms, "speaking": s.isSpeaking])
+                let rms = windowSamples > 0 && ch < sumSq.count ? (sumSq[ch] / Double(windowSamples)).squareRoot() : s.lastRms
+                let peak = ch < peaks.count ? peaks[ch] : 0
+                notifyListeners("level", data: ["channel": ch, "rms": rms, "peak": peak, "speaking": s.isSpeaking])
+                if ch < sumSq.count { sumSq[ch] = 0; peaks[ch] = 0 }
             }
+            windowSamples = 0
         }
     }
 
     private func encode(channel: Int, _ seg: VadSegmenter.Segment) {
+        if meterOnly { return }
         let sessionId = self.sessionId, deviceId = self.deviceId, bitrate = self.bitrate
         let dir = recordingsDir
         encodeQueue.async {

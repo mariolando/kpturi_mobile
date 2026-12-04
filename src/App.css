@@ -1706,3 +1706,16 @@ h2 { margin: 0; font-size: 21px; letter-spacing: -.03em; }
 .device-controls { margin-left: auto; display: inline-flex; gap: 6px; }
 .device-controls button { width: 44px; height: 44px; border-radius: 999px; display: grid; place-items: center; background: var(--lavender); color: var(--primary); }
 .device-controls button.muted { background: rgba(239,68,68,.12); color: var(--red); }
+
+/* Mic check */
+.mic-check-big { margin: 18px 0 6px; font-size: 22px; font-weight: 800; text-align: center; }
+.mic-check-meter { height: 12px; border-radius: 6px; margin: 14px 0 4px; }
+.mic-check-results { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.mic-check-results li { padding: 12px 14px; border-radius: 16px; background: rgba(34,197,94,.1); }
+.mic-check-results li.bad { background: rgba(245,158,11,.14); }
+.mic-check-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mic-check-results li.ok svg { color: var(--green); }
+.mic-check-results li.bad svg { color: #b45309; }
+.mic-check-row small { color: var(--muted); }
+.mic-check-results .hint-text { margin: 6px 0 0; }
+.mic-check-numbers { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; }

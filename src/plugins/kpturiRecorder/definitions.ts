@@ -11,6 +11,8 @@ export interface RecorderStartOptions {
   multichannel: boolean
   /** Preferred input (id from listInputs); default = the device microphone. */
   inputId?: string
+  /** Mic check: emit levels only, record nothing. */
+  meterOnly?: boolean
 }
 
 export interface SegmentReady {
@@ -25,7 +27,7 @@ export interface SegmentReady {
   pcmSizeBytes: number
 }
 
-export interface LevelEvent { channel: number; rms: number; speaking: boolean }
+export interface LevelEvent { channel: number; rms: number; peak?: number; speaking: boolean }
 export interface InputChanged { inputName: string; channels: number }
 export interface AudioInput { id: string; name: string; channels: number }
 
