@@ -1,7 +1,8 @@
 /**
- * "I'm alive" for the portal: the phone (and each of its mics) shows Online
- * while the app is open — a device counts as online for 2 minutes after its
- * last status. Every 30 s, every 10 s during a meeting (recording = true).
+ * Presence for the portal: standby while the app is open with the mics idle,
+ * online while a meeting is being recorded, offline when the app goes away
+ * (said right away when it can; otherwise 2 minutes without a heartbeat).
+ * Heartbeat every 30 s, every 10 s during a meeting. Phone + each of its mics.
  */
 type State = { recording: boolean; sessionId: string; channels: number; speaker: string }
 
@@ -23,18 +24,25 @@ export function createPresence(deps: Deps) {
   let timer: unknown = null
   let running = false
 
-  async function beat(): Promise<void> {
+  function ids(channels: number): string[] {
+    return [phoneId, ...Array.from({ length: Math.max(1, channels) }, (_, i) => `${phoneId}:ch${i}`)]
+  }
+
+  async function beat(forced?: 'offline'): Promise<void> {
     const s = deps.state()
     const base = {
+      presence: forced ?? (s.recording ? 'online' : 'standby'),
       session_id: s.sessionId,
       session_status: s.recording ? 'active' : 'draft',
       speaker_name: s.speaker,
       mic_enabled: true,
       recording: s.recording,
     }
-    const ids = [phoneId, ...Array.from({ length: Math.max(1, s.channels) }, (_, i) => `${phoneId}:ch${i}`)]
-    for (const id of ids) {
-      await deps.push(id, id === phoneId ? { ...base, speaker_name: '' } : base).catch(() => undefined)
+    for (const id of ids(s.channels)) {
+      // The phone itself (the group) is online whenever the app is open; its
+      // mics wait in standby until a meeting records them.
+      const body = id === phoneId ? { ...base, speaker_name: '', presence: forced ?? 'online' } : base
+      await deps.push(id, body).catch(() => undefined)
     }
   }
 
@@ -72,6 +80,13 @@ export function createPresence(deps: Deps) {
       running = false
       if (timer !== null) cancel(timer)
       timer = null
+    },
+    /** App closed / in the background without a meeting, or logging out. */
+    async goOffline(): Promise<void> {
+      running = false
+      if (timer !== null) cancel(timer)
+      timer = null
+      if (phoneId) await beat('offline')
     },
   }
 }

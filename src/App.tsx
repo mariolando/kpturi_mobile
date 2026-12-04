@@ -1081,6 +1081,9 @@ function App({ micAllowed = true }: { micAllowed?: boolean }) {
   useEffect(() => {
     let pausedByBackground = false
     const sub = CapApp.addListener('appStateChange', ({ isActive }) => {
+      // Portal: offline while the app is in the background (unless recording).
+      if (!isActive && !meeting.active()) void presence.goOffline()
+      if (isActive) void presence.start()
       if (!isActive && !mutedRef.current) {
         pausedByBackground = true
         setMuted(true)

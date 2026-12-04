@@ -5,6 +5,7 @@ import { OrgPicker } from './components/OrgPicker'
 import { currentOrg, logout, restore, setAdminOrg, type Me } from './lib/auth'
 import { applyOrganization } from './lib/appHelpers'
 import { ensureMicPermission } from './lib/micPermission'
+import { presence } from './lib/meeting'
 
 type Gate = { kind: 'loading' } | { kind: 'login'; notice?: string } | { kind: 'org'; me: Me } | { kind: 'app'; me: Me; org: string }
 
@@ -27,7 +28,7 @@ export function Root() {
     restore().then((me) => setGate(me ? next(me) : { kind: 'login' }))
     const expired = () => setGate({ kind: 'login', notice: 'Sua sessão expirou. Entre novamente.' })
     const changeOrg = () => setGate((g) => (g.kind === 'app' && g.me.role === 'admin' ? { kind: 'org', me: g.me } : g))
-    const signOut = () => void logout().then(() => setGate({ kind: 'login' }))
+    const signOut = () => void presence.goOffline().then(logout).then(() => setGate({ kind: 'login' }))
     window.addEventListener('auth:expired', expired)
     window.addEventListener('app:change-org', changeOrg)
     window.addEventListener('app:logout', signOut)

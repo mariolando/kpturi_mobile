@@ -19,7 +19,8 @@ describe('presence', () => {
     const { p, pushes, timers } = setup()
     await p.start()
     expect(pushes.map((x) => x.id)).toEqual(['phone-1', 'phone-1:ch0'])
-    expect(pushes[1].body).toMatchObject({ recording: false, mic_enabled: true, session_status: 'draft', speaker_name: 'Ana' })
+    expect(pushes[0].body).toMatchObject({ presence: 'online' }) // the group: app open
+    expect(pushes[1].body).toMatchObject({ presence: 'standby', recording: false, mic_enabled: true, session_status: 'draft', speaker_name: 'Ana' })
     expect(timers[0].ms).toBe(30_000)
   })
 
@@ -27,8 +28,18 @@ describe('presence', () => {
     const { p, pushes, timers } = setup(true, 3)
     await p.start()
     expect(pushes.map((x) => x.id)).toEqual(['phone-1', 'phone-1:ch0', 'phone-1:ch1', 'phone-1:ch2'])
-    expect(pushes[1].body).toMatchObject({ recording: true, session_id: 's1', session_status: 'active' })
+    expect(pushes[1].body).toMatchObject({ presence: 'online', recording: true, session_id: 's1', session_status: 'active' })
     expect(timers[0].ms).toBe(10_000)
+  })
+
+  it('going offline reports offline for everything and stops the heartbeat', async () => {
+    const { p, pushes } = setup()
+    await p.start()
+    pushes.length = 0
+    await p.goOffline()
+    expect(pushes.map((x) => [x.id, x.body.presence])).toEqual([['phone-1', 'offline'], ['phone-1:ch0', 'offline']])
+    p.now()
+    expect(pushes).toHaveLength(2)
   })
 
   it('a failed push does not stop the heartbeat', async () => {
