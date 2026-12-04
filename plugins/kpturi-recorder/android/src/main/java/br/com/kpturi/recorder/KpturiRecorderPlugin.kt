@@ -86,6 +86,8 @@ class KpturiRecorderPlugin : Plugin(), RecorderListener {
     fun keepAlive(call: PluginCall) {
         val enabled = call.getBoolean("enabled") ?: true
         RecorderService.keepAlive = enabled
+        BootReceiver.setWanted(context, enabled)
+        BootReceiver.clearReminder(context)
         val svc = RecorderService.instance
         if (enabled) {
             if (getPermissionState("microphone") != PermissionState.GRANTED) {
@@ -101,6 +103,44 @@ class KpturiRecorderPlugin : Plugin(), RecorderListener {
             if (svc != null && !svc.isCapturing()) Thread { svc.shutdown() }.start()
             call.resolve(JSObject().put("active", false))
         }
+    }
+
+    /** true = not restricted by battery optimization (Doze / OEM killers). */
+    @PluginMethod
+    fun batteryStatus(call: PluginCall) {
+        val pm = context.getSystemService(android.os.PowerManager::class.java)
+        call.resolve(JSObject().put("unrestricted", pm.isIgnoringBatteryOptimizations(context.packageName)))
+    }
+
+    /** System dialog "allow to run in the background without restriction?". */
+    @PluginMethod
+    fun requestBatteryExemption(call: PluginCall) {
+        val pm = context.getSystemService(android.os.PowerManager::class.java)
+        if (!pm.isIgnoringBatteryOptimizations(context.packageName)) {
+            try {
+                val i = Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+                    .setData(android.net.Uri.parse("package:" + context.packageName))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(i)
+            } catch (e: Exception) {
+                openSettings()
+            }
+        }
+        call.resolve()
+    }
+
+    /** App details screen (Xiaomi/Samsung "autostart" and battery options live there). */
+    @PluginMethod
+    fun openAppSettings(call: PluginCall) {
+        openSettings()
+        call.resolve()
+    }
+
+    private fun openSettings() {
+        val i = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+            .setData(android.net.Uri.parse("package:" + context.packageName))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(i)
     }
 
     @PluginMethod

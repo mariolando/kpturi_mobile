@@ -52,7 +52,7 @@ describe('meetingRecorder', () => {
   })
 
   it('segment event enqueues with recording startedAt', async () => {
-    const { d, listeners } = deps()
+    const { d, listeners } = deps({ clock: () => ({ clock_synced: true, clock_offset_ms: -250 }) })
     const rec = createMeetingRecorder(d)
     await rec.begin('s1', { onEnded: () => undefined })
     listeners.segment({ channel: 0, filePath: 'recordings/abc-123.ogg', startedAt: '2026-12-03T10:00:01.500Z', durationSeconds: 3.2, sampleRate: 16000, channels: 1, pcmSizeBytes: 102400 })
@@ -62,6 +62,7 @@ describe('meetingRecorder', () => {
       metadata: {
         segment_id: 'abc-123', device_id: 'phone-1:ch0', session_id: 's1', speaker_name: 'Ana Souza',
         started_at: '2026-12-03T10:00:01.500Z', duration_seconds: 3.2, sample_rate: 16000, channels: 1, pcm_size_bytes: 102400,
+        clock_synced: true, clock_offset_ms: -250,
       },
     })
   })

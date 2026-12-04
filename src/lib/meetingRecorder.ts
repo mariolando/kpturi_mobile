@@ -29,6 +29,8 @@ export type MeetingDeps = {
   platform: () => string
   setInterval?: (fn: () => void, ms: number) => unknown
   clearInterval?: (handle: unknown) => void
+  /** Clock offset vs the server for the segment metadata. */
+  clock?: () => { clock_synced: boolean; clock_offset_ms: number }
   /** Multichannel USB interface as a hub (mobileHub), when switched on. */
   hub?: () => HubLike | null
 }
@@ -80,6 +82,7 @@ export function createMeetingRecorder(deps: MeetingDeps) {
       sample_rate: s.sampleRate,
       channels: s.channels,
       pcm_size_bytes: s.pcmSizeBytes,
+      ...(deps.clock?.() ?? {}),
     }
     const metadata = hub ? hub.onSegment(s, base) : base
     if (metadata) void deps.queue.enqueue({ filePath: s.filePath, metadata })

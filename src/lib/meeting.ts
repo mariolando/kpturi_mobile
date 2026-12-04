@@ -7,6 +7,7 @@ import { createMeetingRecorder } from './meetingRecorder'
 import { audioQueue, commandOutbox } from './queues'
 import { mobileHub } from './hub'
 import { createPresence } from './presence'
+import { clock } from './clock'
 import type { SegmentMetadata } from './diskQueue'
 
 async function json<T>(res: Response): Promise<T> {
@@ -56,6 +57,7 @@ export const meeting = createMeetingRecorder({
   org: currentOrg,
   platform: () => Capacitor.getPlatform(),
   hub: mobileHub,
+  clock: () => clock.metadata(),
   discard: async (filePath) => {
     if (!Capacitor.isNativePlatform()) return
     for (const path of [filePath, filePath.replace(/\.[^./]+$/, '.json')]) {
@@ -99,6 +101,7 @@ export async function recoverOrphanSegments(): Promise<number> {
         sample_rate: 16000,
         channels: 1,
         pcm_size_bytes: s.pcmSizeBytes,
+        ...clock.metadata(),
       }
       await audioQueue.enqueue({ filePath: `recordings/${base}.ogg`, metadata })
       recovered += 1

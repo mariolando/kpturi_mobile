@@ -70,7 +70,8 @@ import { HubChannels } from './components/HubChannels'
 import { AppSettings } from './components/AppSettings'
 import { initHub, mobileHub, renameChannel } from './lib/hub'
 import { MIC_BLOCKED_MESSAGE } from './lib/micPermission'
-import { backgroundActive } from './lib/background'
+import { backgroundActive, shouldAskBattery } from './lib/background'
+import { BatteryPrompt } from './components/BatteryPrompt'
 import { App as CapApp } from '@capacitor/app'
 import { mobileApi, presence, type ActiveSession } from './lib/meeting'
 import { ENDED_REMOTELY, RECORDING_STARTED, meeting } from './lib/phoneRecording'
@@ -98,6 +99,8 @@ function App({ micAllowed = true }: { micAllowed?: boolean }) {
   const [activeList, setActiveList] = useState<ActiveSession[] | null>(null)
   const [hubOpen, setHubOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [batteryAsk, setBatteryAsk] = useState(false)
+  useEffect(() => { void shouldAskBattery().then(setBatteryAsk) }, [])
   useEffect(() => { void initHub() }, [])
   // Portal shows this phone and its mics as online while the app is open.
   useEffect(() => {
@@ -1228,6 +1231,7 @@ function App({ micAllowed = true }: { micAllowed?: boolean }) {
         />
       )}
       {hubOpen && <HubChannels onClose={() => setHubOpen(false)} />}
+      {batteryAsk && <BatteryPrompt onClose={() => setBatteryAsk(false)} />}
       {settingsOpen && (
         <AppSettings
           organizationName={context?.organizations.find((o) => o.id === draft.organization_id)?.name ?? ''}

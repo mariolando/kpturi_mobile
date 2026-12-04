@@ -3,6 +3,7 @@ import { Directory, Encoding, Filesystem } from '@capacitor/filesystem'
 import { authFetch } from './api'
 import { refreshSession } from './auth'
 import { CommandOutbox } from './commandOutbox'
+import { clock } from './clock'
 import { DiskQueue, memoryFs, type QueueFs } from './diskQueue'
 import { webRecordings } from '../plugins/kpturiRecorder/web'
 
@@ -71,7 +72,8 @@ let started = false
 export function startQueues(): void {
   if (started) return
   started = true
-  window.addEventListener('online', () => { audioQueue.retryNow(); void commandOutbox.flush() })
+  window.addEventListener('online', () => { audioQueue.retryNow(); void commandOutbox.flush(); void clock.measure() })
+  clock.start()
   window.addEventListener('auth:login', () => { audioQueue.resumeAfterLogin(); void commandOutbox.flush() })
   void audioQueue.start().then(() => import('./meeting')).then((m) => m.recoverOrphanSegments())
   void commandOutbox.flush()

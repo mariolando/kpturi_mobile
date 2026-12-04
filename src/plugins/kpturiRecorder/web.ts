@@ -8,7 +8,7 @@ import type { AudioInput, KpturiRecorderPlugin, PermissionStatus, RecorderStartO
  */
 export const webRecordings = new Map<string, Blob>()
 
-export class KpturiRecorderWeb extends WebPlugin implements Pick<KpturiRecorderPlugin, 'start' | 'stop' | 'listInputs' | 'checkPermissions' | 'requestPermissions' | 'keepAlive'> {
+export class KpturiRecorderWeb extends WebPlugin implements Pick<KpturiRecorderPlugin, 'start' | 'stop' | 'listInputs' | 'checkPermissions' | 'requestPermissions' | 'keepAlive' | 'batteryStatus' | 'requestBatteryExemption' | 'openAppSettings'> {
   private stream: MediaStream | null = null
   private recorder: MediaRecorder | null = null
   private levelTimer: ReturnType<typeof setInterval> | null = null
@@ -85,6 +85,14 @@ export class KpturiRecorderWeb extends WebPlugin implements Pick<KpturiRecorderP
   async keepAlive(): Promise<{ active: boolean }> {
     return { active: false }
   }
+
+  async batteryStatus(): Promise<{ unrestricted: boolean }> {
+    return { unrestricted: true }
+  }
+
+  async requestBatteryExemption(): Promise<void> {}
+
+  async openAppSettings(): Promise<void> {}
 
   async listInputs(): Promise<{ inputs: AudioInput[] }> {
     const devices = await navigator.mediaDevices.enumerateDevices()

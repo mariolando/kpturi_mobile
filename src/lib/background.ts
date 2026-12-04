@@ -24,6 +24,31 @@ export async function enableBackground(on: boolean): Promise<boolean> {
   return active
 }
 
+export async function batteryUnrestricted(): Promise<boolean> {
+  try {
+    return (await KpturiRecorder.batteryStatus()).unrestricted
+  } catch {
+    return true
+  }
+}
+
+const ASKED_KEY = 'kpturi.batteryAsked'
+
+/** Ask once per install (Android, background mode on, still restricted). */
+export async function shouldAskBattery(): Promise<boolean> {
+  if (!active) return false
+  try {
+    if (localStorage.getItem(ASKED_KEY)) return false
+  } catch {
+    return false
+  }
+  return !(await batteryUnrestricted())
+}
+
+export function markBatteryAsked(): void {
+  try { localStorage.setItem(ASKED_KEY, '1') } catch { /* private mode */ }
+}
+
 /** Screen off / app minimized AND not kept alive (then audio work may pause). */
 export function pageHidden(): boolean {
   return document.hidden && !active

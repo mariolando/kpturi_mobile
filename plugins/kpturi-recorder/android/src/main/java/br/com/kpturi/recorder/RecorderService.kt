@@ -318,6 +318,13 @@ class RecorderService : Service() {
         instance = null
     }
 
+    /** App swiped away: without the WebView nothing listens any more, so leave
+     *  standby (the notification would lie). A running meeting keeps recording. */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        if (!isCapturing()) Thread { shutdown() }.start()
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onDestroy() {
         if (running || standbyLock != null) shutdown()
         super.onDestroy()

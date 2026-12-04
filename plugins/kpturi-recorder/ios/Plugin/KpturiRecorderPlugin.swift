@@ -17,7 +17,26 @@ public class KpturiRecorderPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "checkPermissions", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "requestPermissions", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "keepAlive", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "batteryStatus", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "requestBatteryExemption", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "openAppSettings", returnType: CAPPluginReturnPromise),
     ]
+
+    /// iOS has no per-app battery optimization to opt out of.
+    @objc func batteryStatus(_ call: CAPPluginCall) {
+        call.resolve(["unrestricted": true])
+    }
+
+    @objc func requestBatteryExemption(_ call: CAPPluginCall) {
+        call.resolve()
+    }
+
+    @objc func openAppSettings(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+            call.resolve()
+        }
+    }
 
     /// iOS only allows background audio while recording (the meeting): no standby mode.
     @objc func keepAlive(_ call: CAPPluginCall) {
