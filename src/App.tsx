@@ -71,7 +71,7 @@ import { AppSettings } from './components/AppSettings'
 import { initHub, mobileHub, renameChannel } from './lib/hub'
 import { MIC_BLOCKED_MESSAGE } from './lib/micPermission'
 import { App as CapApp } from '@capacitor/app'
-import { mobileApi, type ActiveSession } from './lib/meeting'
+import { mobileApi, presence, type ActiveSession } from './lib/meeting'
 import { ENDED_REMOTELY, RECORDING_STARTED, meeting } from './lib/phoneRecording'
 import { Capacitor } from '@capacitor/core'
 import { cacheOfflineSecret, cachedOfflineSecret } from './lib/adminAuth'
@@ -98,6 +98,14 @@ function App({ micAllowed = true }: { micAllowed?: boolean }) {
   const [hubOpen, setHubOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   useEffect(() => { void initHub() }, [])
+  // Portal shows this phone and its mics as online while the app is open.
+  useEffect(() => {
+    void presence.start()
+    const onRecording = () => presence.now()
+    window.addEventListener(RECORDING_STARTED, onRecording)
+    return () => { window.removeEventListener(RECORDING_STARTED, onRecording); presence.stop() }
+  }, [])
+  useEffect(() => { presence.now() }, [stage])
   useEffect(() => {
     if (!micAllowed) addAssistantRef.current(MIC_BLOCKED_MESSAGE)
   }, [])

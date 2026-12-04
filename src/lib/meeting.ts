@@ -6,6 +6,7 @@ import { currentOrg, getDeviceId, me } from './auth'
 import { createMeetingRecorder } from './meetingRecorder'
 import { audioQueue, commandOutbox } from './queues'
 import { mobileHub } from './hub'
+import { createPresence } from './presence'
 import type { SegmentMetadata } from './diskQueue'
 
 async function json<T>(res: Response): Promise<T> {
@@ -107,3 +108,23 @@ export async function recoverOrphanSegments(): Promise<number> {
   }
   return recovered
 }
+
+/** Heartbeat so the portal shows this phone (and its mics) as online. */
+export const presence = createPresence({
+  register: () => meeting.register(),
+  push: async (deviceId, body) => {
+    const res = await authFetch(`/mobile/devices/${encodeURIComponent(deviceId)}/status`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    })
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  },
+  state: () => {
+    const hub = mobileHub()
+    return {
+      recording: meeting.active(),
+      sessionId: meeting.sessionId(),
+      channels: hub ? hub.channelConfig().length : 1,
+      speaker: me()?.name ?? '',
+    }
+  },
+})

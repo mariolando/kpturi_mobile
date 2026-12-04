@@ -100,6 +100,7 @@ export function createMeetingRecorder(deps: MeetingDeps) {
   return {
     register,
     active: () => running,
+    sessionId: () => (running ? sessionId : ''),
     lastVoiceAt: () => lastVoiceAt,
     onLevel(cb: (l: LevelEvent) => void): () => void {
       levelListeners.add(cb)
