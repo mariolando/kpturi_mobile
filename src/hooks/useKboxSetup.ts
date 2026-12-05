@@ -7,7 +7,7 @@ import { startPhoneRecording } from '../lib/phoneRecording'
 import { parseAdminRequest } from '../lib/adminAuth'
 import type { MicHub } from '../lib/micHub'
 import { HUB_DEVICE_ID, KBOX_DEVICE_ID, initialDraft, kboxDeviceId, phoneId, type Ref, type Stage, type Timing } from '../lib/appHelpers'
-import { mobileHub } from '../lib/hub'
+import { mobileHub, phoneMicCount } from '../lib/hub'
 import type { Message } from '../components/ConversationPanel'
 import type { AdminStart } from '../components/AdminDialog'
 
@@ -101,7 +101,7 @@ export function useKboxSetup({
         state,
         device_id: kboxDeviceId(),
         mic_number: micNumber,
-        max_mics: hub ? Math.max(recordMics().length, 1) : Math.max(mobileHub()?.channelConfig().length ?? 1, 1),
+        max_mics: hub ? Math.max(recordMics().length, 1) : await phoneMicCount(),
         mics: micSlots(),
       }
       const turn = audio ? await kpturiApi.setupTurn(audio, params) : await kpturiApi.setupInterpret({ text, ...params })

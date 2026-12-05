@@ -1,6 +1,8 @@
 import { authFetch } from './api'
 import { getDeviceId } from './auth'
 import { MobileHub } from './mobileHub'
+import { connectedMicCount } from './micCount'
+import { KpturiRecorder } from '../plugins/kpturiRecorder'
 
 const ENABLED_KEY = 'kpturi.hubEnabled'
 let instance: MobileHub | null = null
@@ -9,6 +11,18 @@ let phoneId = ''
 /** The USB multichannel hub of this phone (null when switched off). */
 export function mobileHub(): MobileHub | null {
   return hubEnabled() ? instance : null
+}
+
+/** How many mics this phone records with now (1 without a plugged USB interface). */
+export async function phoneMicCount(): Promise<number> {
+  const hub = mobileHub()
+  if (!hub) return 1
+  try {
+    const { inputs } = await KpturiRecorder.listInputs()
+    return connectedMicCount({ hubOn: true, configured: hub.channelConfig().length, inputs })
+  } catch {
+    return 1
+  }
 }
 
 export function hubEnabled(): boolean {
