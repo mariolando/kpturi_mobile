@@ -6,7 +6,8 @@ import { numberedRecordMics } from '../lib/micVoiceCommands'
 import { startPhoneRecording } from '../lib/phoneRecording'
 import { parseAdminRequest } from '../lib/adminAuth'
 import type { MicHub } from '../lib/micHub'
-import { HUB_DEVICE_ID, KBOX_DEVICE_ID, initialDraft, type Ref, type Stage, type Timing } from '../lib/appHelpers'
+import { HUB_DEVICE_ID, KBOX_DEVICE_ID, initialDraft, kboxDeviceId, phoneId, type Ref, type Stage, type Timing } from '../lib/appHelpers'
+import { mobileHub } from '../lib/hub'
 import type { Message } from '../components/ConversationPanel'
 import type { AdminStart } from '../components/AdminDialog'
 
@@ -85,7 +86,9 @@ export function useKboxSetup({
         const index = recordMics().findIndex((m) => m.micId === micId)
         micNumber = index >= 0 ? index + 1 : null
       } else if (!hub) {
-        micNumber = (state.participants?.length ?? 0) + 1 // single-mic totem: order of identification
+        // Phone: its own mic is mic 1; with the USB interface, the channel holding the floor.
+        const usb = mobileHub()
+        micNumber = usb ? (usb.activeChannel() ?? 0) + 1 : 1
       }
     }
     setInterpreting(true)
@@ -96,9 +99,9 @@ export function useKboxSetup({
     try {
       const params = {
         state,
-        device_id: KBOX_DEVICE_ID,
+        device_id: kboxDeviceId(),
         mic_number: micNumber,
-        max_mics: hub ? Math.max(recordMics().length, 1) : 99,
+        max_mics: hub ? Math.max(recordMics().length, 1) : Math.max(mobileHub()?.channelConfig().length ?? 1, 1),
         mics: micSlots(),
       }
       const turn = audio ? await kpturiApi.setupTurn(audio, params) : await kpturiApi.setupInterpret({ text, ...params })
@@ -148,13 +151,15 @@ export function useKboxSetup({
     const mics = recordMics()
     const participants = state.participants
       .map((p) => {
+        // Phone: participants are on the phone's mic channels (ch0 = its own mic).
+        if (!micHubRef.current) return { device_id: `${phoneId()}:ch${Math.max(0, p.mic_number - 1)}`, name: p.name, user_id: p.user_id ?? null, role: p.role }
         const mic = mics[p.mic_number - 1]
         return mic ? { device_id: `${HUB_DEVICE_ID}:${mic.micId}`, name: p.name, user_id: p.user_id ?? null, role: p.role } : null
       })
       .filter((p): p is NonNullable<typeof p> => p !== null)
     setStarting(true)
     try {
-      const created = await kpturiApi.setupStart({ state, device_id: KBOX_DEVICE_ID, participants })
+      const created = await kpturiApi.setupStart({ state, device_id: kboxDeviceId(), participants })
       setupRef.current = null
       setSetup(null)
       setDraft({ ...initialDraft, title: created.title })

@@ -63,6 +63,7 @@ import { ConfirmDialog } from './components/ConfirmDialog'
 import { RunningScreen } from './components/RunningScreen'
 import type { OrbMode } from './components/VoiceOrb'
 import { SetupPanel } from './components/SetupPanel'
+import { ReadyModal } from './components/ReadyModal'
 import { MoreMenu } from './components/MoreMenu'
 import { AdminDialog, type AdminStart } from './components/AdminDialog'
 import { ActiveSessions } from './components/ActiveSessions'
@@ -95,6 +96,8 @@ function App({ micAllowed = true }: { micAllowed?: boolean }) {
   const [guestLinks, setGuestLinks] = useState<GuestLink[]>([])
   const [connected, setConnected] = useState(false)
   const [starting, setStarting] = useState(false)
+  // "Corrigir" on the ready modal hides it until the setup changes again.
+  const [readyHiddenFor, setReadyHiddenFor] = useState<number | null>(null)
   // Phone joined someone else's session: it may leave, only the creator ends.
   const [canEnd, setCanEnd] = useState(true)
   const [activeList, setActiveList] = useState<ActiveSession[] | null>(null)
@@ -1249,6 +1252,17 @@ function App({ micAllowed = true }: { micAllowed?: boolean }) {
       )}
       {activeList && (
         <ActiveSessions sessions={activeList} busy={starting} onJoin={(s) => void joinSession(s)} onClose={() => setActiveList(null)} />
+      )}
+      {setup?.step === 'confirmar' && readyHiddenFor !== setup.participants.length + (setup.quantidade ?? 0) * 100 && (
+        <ReadyModal
+          setup={setup}
+          busy={starting || interpreting}
+          onStart={() => void runSetupTurn('iniciar')}
+          onFix={() => {
+            setReadyHiddenFor(setup.participants.length + (setup.quantidade ?? 0) * 100)
+            addAssistant('Diga o que quer corrigir, por exemplo: “na verdade são cinco participantes”.')
+          }}
+        />
       )}
       {adminOpen && (
         <AdminDialog

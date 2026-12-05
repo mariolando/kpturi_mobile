@@ -3,7 +3,8 @@ import App from './App'
 import { LoginScreen } from './components/LoginScreen'
 import { OrgPicker } from './components/OrgPicker'
 import { currentOrg, logout, restore, setAdminOrg, type Me } from './lib/auth'
-import { applyOrganization } from './lib/appHelpers'
+import { applyOrganization, setPhoneDeviceId } from './lib/appHelpers'
+import { getDeviceId } from './lib/auth'
 import { ensureMicPermission } from './lib/micPermission'
 import { presence } from './lib/meeting'
 import { enableBackground } from './lib/background'
@@ -24,6 +25,7 @@ export function Root() {
   useEffect(() => {
     if (gate.kind === 'app' && micAllowed === null) {
       void ensureMicPermission().then(async (ok) => {
+        setPhoneDeviceId(await getDeviceId())
         if (ok) await enableBackground(true)
         setMicAllowed(ok)
       })

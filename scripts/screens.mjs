@@ -15,7 +15,7 @@ const SIZES = [
 
 const ORG = { id: 'org-1', name: 'Câmara Municipal de Exemplo', code: 'CME', vertical: 'legislativo', mic_control_mode: 'auto', tipos: [{ value: 'ordinaria', label: 'Ordinária' }, { value: 'extraordinaria', label: 'Extraordinária' }] }
 const CONTEXT = { organizations: [ORG, { ...ORG, id: 'org-2', name: 'Hospital Central' }], devices: [], wake_word: 'KPTURI', device_name: 'KPTURI', voice_enabled: false }
-const SETUP_STATE = { step: 'confirmar', title: 'Sessão Ordinária nº 12', organization_id: 'org-1', tipo: 'ordinaria', presidente: 'Ana Souza', participants: [{ name: 'Ana Souza', role: 'presidente', device_id: 'phone-1' }], pending: [], done: false }
+const SETUP_STATE = { step: 'confirmar', tipo: 'ordinaria', tipo_label: 'Ordinária', cliente: null, presidente: { name: 'Ana Souza' }, quantidade: 4, shared_mic: true, participants: [{ name: 'Ana Souza', role: 'presidente', mic_number: 1 }, { name: 'Bruno Lima', role: 'participante', mic_number: 1 }, { name: 'Carla Dias', role: 'participante', mic_number: 1 }, { name: 'Davi Reis', role: 'participante', mic_number: 1 }], pending: [], done: false }
 
 async function mockApi(page) {
   let setupTurns = 0
@@ -82,8 +82,9 @@ try {
     await page.click('.more-menu-toggle')
     await page.click('text=Iniciar reunião')
     await shot('draft')
-    await page.fill('.composer input', 'sim')
-    await page.press('.composer input', 'Enter')
+    await page.waitForSelector('.ready-card', { timeout: 10000 })
+    await shot('ready')
+    await page.click('.ready-start')
     await page.waitForTimeout(1500)
     await shot('running')
     await ctx.close()

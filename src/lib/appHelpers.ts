@@ -8,6 +8,18 @@ import type { Message } from '../components/ConversationPanel'
 export const HUB_DEVICE_ID = import.meta.env.VITE_KPTURI_HUB_DEVICE_ID || ''
 /** This KBOX in the KPTURI device registry (the hub itself, or a single-mic totem). */
 export const KBOX_DEVICE_ID = HUB_DEVICE_ID || import.meta.env.VITE_KPTURI_DEVICE_ID || ''
+
+/** On the phone the "KBOX" is the phone itself (its registered device id). */
+let phoneDeviceId = ''
+export function setPhoneDeviceId(id: string): void {
+  phoneDeviceId = id
+}
+export function kboxDeviceId(): string {
+  return KBOX_DEVICE_ID || phoneDeviceId
+}
+export function phoneId(): string {
+  return phoneDeviceId
+}
 export const DEFAULT_KBOX_NAME = 'KBOX'
 /** No audio captured for this long during a meeting → ask to keep or end it. */
 export const INACTIVITY_MS = 3 * 60_000
