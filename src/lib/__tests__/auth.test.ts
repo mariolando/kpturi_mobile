@@ -127,6 +127,19 @@ describe('auth', () => {
     expect(await auth.getAccessToken()).toBe('acc-1')
   })
 
+  it('the phone is another device for another user or organization', async () => {
+    mockFetch(() => json(200, LOGIN_OK))
+    const { auth } = await freshModules()
+    await auth.login('ana', 'x')
+    const ana = await auth.getPhoneDeviceId()
+    expect(ana).toBe(`${await auth.getDeviceId()}-u1-org-1`)
+    mockFetch(() => json(200, { ...LOGIN_OK, user_id: 'u2-teste-juridico', organization_id: 'org-juridico' }))
+    await auth.login('teste.juridico', 'x')
+    const other = await auth.getPhoneDeviceId()
+    expect(other).not.toBe(ana)
+    expect(other.startsWith(await auth.getDeviceId())).toBe(true)
+  })
+
   it('logout revokes the refresh token and clears the session', async () => {
     mockFetch((url) => (url.endsWith('/auth/login') ? json(200, LOGIN_OK) : new Response(null, { status: 204 })))
     const { auth } = await freshModules()

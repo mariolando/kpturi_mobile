@@ -1,5 +1,5 @@
 import { authFetch } from './api'
-import { getDeviceId } from './auth'
+import { getPhoneDeviceId } from './auth'
 import { MobileHub } from './mobileHub'
 import { connectedMicCount } from './micCount'
 import { KpturiRecorder } from '../plugins/kpturiRecorder'
@@ -39,8 +39,9 @@ function micPath(micId: string) {
 
 /** Creates the hub once the phone id is known (call at app start). */
 export async function initHub(): Promise<MobileHub> {
-  if (instance) return instance
-  phoneId = await getDeviceId()
+  const id = await getPhoneDeviceId()
+  if (instance && id === phoneId) return instance
+  phoneId = id
   instance = new MobileHub({
     phoneId,
     registerMic: async (body) => {

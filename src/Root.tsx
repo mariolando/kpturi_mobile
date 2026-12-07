@@ -4,7 +4,7 @@ import { LoginScreen } from './components/LoginScreen'
 import { OrgPicker } from './components/OrgPicker'
 import { currentOrg, logout, restore, setAdminOrg, type Me } from './lib/auth'
 import { applyOrganization, setPhoneDeviceId } from './lib/appHelpers'
-import { getDeviceId } from './lib/auth'
+import { getPhoneDeviceId } from './lib/auth'
 import { ensureMicPermission } from './lib/micPermission'
 import { presence } from './lib/meeting'
 import { enableBackground } from './lib/background'
@@ -25,17 +25,30 @@ export function Root() {
   useEffect(() => {
     if (gate.kind === 'app' && micAllowed === null) {
       void ensureMicPermission().then(async (ok) => {
-        setPhoneDeviceId(await getDeviceId())
         if (ok) await enableBackground(true)
         setMicAllowed(ok)
       })
     }
   }, [gate.kind, micAllowed])
 
+  // The phone's device id depends on who is logged in and on the organization
+  // (another login / the admin switching organizations = another device).
+  const appKey = gate.kind === 'app' ? `${gate.me.id}|${gate.org}` : ''
+  const [deviceFor, setDeviceFor] = useState('')
+  useEffect(() => {
+    if (!appKey) return
+    applyOrganization(appKey.split('|')[1])
+    void getPhoneDeviceId().then((id) => { setPhoneDeviceId(id); setDeviceFor(appKey) })
+  }, [appKey])
+
   useEffect(() => {
     restore().then((me) => setGate(me ? next(me) : { kind: 'login' }))
     const expired = () => setGate({ kind: 'login', notice: 'Sua sessão expirou. Entre novamente.' })
-    const changeOrg = () => setGate((g) => (g.kind === 'app' && g.me.role === 'admin' ? { kind: 'org', me: g.me } : g))
+    // Switching organization: the phone of the previous one goes offline right away.
+    const changeOrg = () => {
+      void presence.goOffline()
+      setGate((g) => (g.kind === 'app' && g.me.role === 'admin' ? { kind: 'org', me: g.me } : g))
+    }
     const signOut = () =>
       void presence.goOffline().then(() => enableBackground(false)).then(logout).then(() => setGate({ kind: 'login' }))
     window.addEventListener('auth:expired', expired)
@@ -59,7 +72,7 @@ export function Root() {
       />
     )
   }
-  if (micAllowed === null) return <main className="auth-shell" />
+  if (micAllowed === null || deviceFor !== appKey) return <main className="auth-shell" />
   applyOrganization(gate.org)
   return <App key={gate.org} micAllowed={micAllowed} />
 }

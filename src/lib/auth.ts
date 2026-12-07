@@ -40,6 +40,20 @@ export async function getDeviceId(): Promise<string> {
   return id
 }
 
+/**
+ * The phone as a mic of the organization: one id per installation + user +
+ * organization. Another login on the same phone (or the admin switching
+ * organizations) is another device, registered in the right organization —
+ * the server never moves a device between organizations.
+ * (getDeviceId stays per installation: it is what the login tokens use.)
+ */
+export async function getPhoneDeviceId(): Promise<string> {
+  const install = await getDeviceId()
+  const user = current?.id ?? 'anon'
+  const org = currentOrg() ?? 'none'
+  return `${install}-${user.slice(0, 8)}-${org.slice(0, 8)}`
+}
+
 async function clear(): Promise<void> {
   access = null
   current = null

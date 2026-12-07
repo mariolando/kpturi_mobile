@@ -2,7 +2,7 @@ import { Capacitor } from '@capacitor/core'
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem'
 import { KpturiRecorder } from '../plugins/kpturiRecorder'
 import { authFetch, kpturiApi } from './api'
-import { currentOrg, getDeviceId, me } from './auth'
+import { currentOrg, getPhoneDeviceId, me } from './auth'
 import { createMeetingRecorder } from './meetingRecorder'
 import { audioQueue, commandOutbox } from './queues'
 import { mobileHub } from './hub'
@@ -52,7 +52,7 @@ export const meeting = createMeetingRecorder({
   },
   queue: audioQueue,
   outbox: commandOutbox,
-  deviceId: getDeviceId,
+  deviceId: getPhoneDeviceId,
   me,
   org: currentOrg,
   platform: () => Capacitor.getPlatform(),
@@ -80,7 +80,7 @@ export async function recoverOrphanSegments(): Promise<number> {
     return 0
   }
   const files = new Set(names)
-  const phoneId = await getDeviceId()
+  const phoneId = await getPhoneDeviceId()
   let recovered = 0
   for (const name of names.filter((n) => n.endsWith('.json'))) {
     const base = name.slice(0, -5)
