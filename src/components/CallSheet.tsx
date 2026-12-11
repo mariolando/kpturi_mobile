@@ -25,6 +25,8 @@ export function CallSheet({ onClose }: { onClose: () => void }) {
   const [view, setView] = useState<View>({ kind: 'choose' })
   const [number, setNumber] = useState('')
   const [error, setError] = useState('')
+  // Typing the number: the sheet moves to the top so the keyboard never covers the field.
+  const [typing, setTyping] = useState(false)
 
   async function start(contact: Contact, retried = false): Promise<void> {
     setError('')
@@ -67,7 +69,7 @@ export function CallSheet({ onClose }: { onClose: () => void }) {
 
   const inCall = view.kind === 'call' && (view.state === 'dialing' || view.state === 'recording' || view.state === 'finishing')
   return (
-    <div className="sheet-backdrop" role="dialog" aria-modal="true" aria-label="Ligar e gravar">
+    <div className={`sheet-backdrop${typing && view.kind === 'choose' ? ' sheet-top' : ''}`} role="dialog" aria-modal="true" aria-label="Ligar e gravar">
       <div className="sheet glass mic-check">
         <div className="sheet-head">
           <h2><PhoneCall size={20} /> Ligar e gravar</h2>
@@ -81,7 +83,7 @@ export function CallSheet({ onClose }: { onClose: () => void }) {
             </div>
             <label className="call-number">
               <span>ou digite o número</span>
-              <input type="tel" inputMode="tel" autoComplete="tel" value={number} onInput={(e) => setNumber(e.currentTarget.value)} />
+              <input type="tel" inputMode="tel" autoComplete="tel" value={number} onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} onInput={(e) => setNumber(e.currentTarget.value)} />
             </label>
             <div className="app-settings-actions">
               <button type="button" disabled={!number.trim()} onClick={() => void start({ name: '', number: number.trim() })}><Phone size={18} /> Ligar e gravar</button>

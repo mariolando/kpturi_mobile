@@ -1744,3 +1744,5 @@ h2 { margin: 0; font-size: 21px; letter-spacing: -.03em; }
 .call-number input {
   min-height: 48px; padding: 0 14px; border: 1px solid var(--border); border-radius: 12px; background: #fff; color: var(--text); font-size: 18px;
 }
+/* Keyboard open on a sheet with a text field: sit at the top, out of its way. */
+.sheet-backdrop.sheet-top { align-items: flex-start; padding-top: max(12px, env(safe-area-inset-top)); }
