@@ -51,7 +51,8 @@ export const meeting = createMeetingRecorder({
     registerMic: mobileApi.registerMic,
     voiceTuning: async () => (await kpturiApi.assistantContext()).voice_tuning ?? null,
     sessionStatus: mobileApi.sessionStatus,
-    endSession: (id) => authFetch(`/assistant/end/${encodeURIComponent(id)}`, { method: 'POST' }),
+    endSession: (id, opts) =>
+      authFetch(`/assistant/end/${encodeURIComponent(id)}${opts?.answered === false ? '?answered=false' : ''}`, { method: 'POST' }),
   },
   queue: audioQueue,
   outbox: commandOutbox,

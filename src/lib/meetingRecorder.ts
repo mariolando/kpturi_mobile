@@ -17,7 +17,7 @@ export type MeetingDeps = {
     registerMic(phoneId: string, body: { mic_id: string; name: string }): Promise<unknown>
     voiceTuning(): Promise<{ vad_silence_ms?: number; vad_speech_rms?: number; vad_min_peak_rms?: number } | null>
     sessionStatus(sessionId: string): Promise<{ status: string }>
-    endSession(sessionId: string): Promise<Response>
+    endSession(sessionId: string, opts?: { answered?: boolean }): Promise<Response>
   }
   queue: { enqueue(item: { filePath: string; metadata: SegmentMetadata }): Promise<void> }
   /** Deletes a segment the hub dropped (file + sidecar), so it is never recovered later. */
@@ -159,10 +159,10 @@ export function createMeetingRecorder(deps: MeetingDeps) {
     finish: stopRecorder,
 
     /** Ends the session on the server; offline → kept in the command outbox. */
-    async end(id: string): Promise<{ queued: boolean; body?: any }> {
+    async end(id: string, opts?: { answered?: boolean }): Promise<{ queued: boolean; body?: any }> {
       let res: Response
       try {
-        res = await deps.api.endSession(id)
+        res = await (opts ? deps.api.endSession(id, opts) : deps.api.endSession(id))
       } catch {
         res = new Response(null, { status: 503 })
       }

@@ -65,7 +65,7 @@ Sai em `android/app/build/outputs/apk/apk/release/app-apk-release.apk` (assinado
 
 No aparelho:
 1. Instalar o APK (permitir "instalar apps desconhecidos" para o navegador/gerenciador de arquivos).
-2. Entrar no app → menu **⋯** → **Ligar e gravar**. Na primeira vez o app pede a permissão de telefone e leva à tela de **Acessibilidade** do Android: *Apps instalados / Serviços instalados → KPTURI Assistente → Ativar*.
+2. Entrar no app → menu **⋯** → **Ligar e gravar**. Na primeira vez o app pede a permissão de telefone e leva à tela de **Acessibilidade** do Android: *Apps instalados / Serviços instalados → KPTURI Assistente → Ativar*. No Android 13+ a opção vem cinza ("configuração restrita") num app instalado fora da loja: antes, em *Configurações → Apps → KPTURI Assistente → ⋮ → Permitir configurações restritas*.
 3. Se a voz da outra pessoa sair baixa no aparelho, ligar **Configurações → Viva-voz automático nas ligações gravadas**.
 
 Testar em cada modelo de aparelho que o cliente usa: a captura da voz do outro lado varia por marca/versão do Android.

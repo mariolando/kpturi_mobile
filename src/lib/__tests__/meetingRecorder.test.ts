@@ -109,6 +109,15 @@ describe('meetingRecorder', () => {
     expect(rec.active()).toBe(false)
   })
 
+  it('end of an unanswered call tells the server', async () => {
+    const { d } = deps()
+    const rec = createMeetingRecorder(d)
+    await rec.begin('s1', { onEnded: () => undefined, callMode: true })
+    await rec.end('s1', { answered: false })
+    expect(d.api.endSession).toHaveBeenCalledWith('s1', { answered: false })
+    expect(d.recorder.stop).toHaveBeenCalled()
+  })
+
   it('end offline goes to outbox', async () => {
     const { d } = deps()
     ;(d.api.endSession as any).mockRejectedValueOnce(new TypeError('Failed to fetch'))

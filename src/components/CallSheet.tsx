@@ -41,7 +41,8 @@ export function CallSheet({ onClose }: { onClose: () => void }) {
       const { phone } = await KpturiCall.requestPhonePermission()
       if (phone === 'granted' && !retried) return start(contact, true)
       setView({ kind: 'message', text: 'Sem a permissão de telefone o app não consegue ligar. Libere em Configurações do Android → Apps → KPTURI Assistente → Permissões.' })
-    } else if (result === 'no-org') setView({ kind: 'message', text: 'Escolha a organização antes de ligar.' })
+    } else if (result === 'in-call') setView({ kind: 'message', text: 'Você já está em uma ligação. Desligue e tente de novo.' })
+    else if (result === 'no-org') setView({ kind: 'message', text: 'Escolha a organização antes de ligar.' })
     else if (result === 'session-failed') setView({ kind: 'offline', contact })
   }
 
@@ -96,6 +97,10 @@ export function CallSheet({ onClose }: { onClose: () => void }) {
             <p className="hint-text">
               O Android só deixa gravar a ligação com a acessibilidade do KPTURI ligada. Toque em “Abrir configurações”, procure
               “Apps instalados” (ou “Serviços instalados”) → <strong>KPTURI Assistente</strong> → ativar. Depois volte para o app.
+            </p>
+            <p className="hint-text">
+              Se a opção estiver cinza (“configuração restrita”, Android 13 ou mais novo): abra <strong>Configurações → Apps → KPTURI
+              Assistente</strong>, toque nos <strong>⋮</strong> no canto e em “Permitir configurações restritas”. Depois volte e ative.
             </p>
             <div className="app-settings-actions">
               <button type="button" onClick={() => void KpturiCall.openAccessibilitySettings()}><Settings size={18} /> Abrir configurações</button>

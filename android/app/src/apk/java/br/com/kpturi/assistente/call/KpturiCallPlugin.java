@@ -9,12 +9,14 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.CallLog;
 import android.provider.ContactsContract;
 import android.provider.Settings;
 import android.telephony.PhoneStateListener;
 import android.telephony.TelephonyCallback;
 import android.telephony.TelephonyManager;
 import androidx.activity.result.ActivityResult;
+import br.com.kpturi.recorder.RecorderService;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
@@ -33,7 +35,7 @@ import com.getcapacitor.annotation.PermissionCallback;
 @CapacitorPlugin(
     name = "KpturiCall",
     permissions = {
-        @Permission(alias = "phone", strings = { Manifest.permission.CALL_PHONE, Manifest.permission.READ_PHONE_STATE }),
+        @Permission(alias = "phone", strings = { Manifest.permission.CALL_PHONE, Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_CALL_LOG }),
     }
 )
 public class KpturiCallPlugin extends Plugin {
@@ -43,10 +45,12 @@ public class KpturiCallPlugin extends Plugin {
     private Object stateCallback; // TelephonyCallback (API 31+) or PhoneStateListener
     private Runnable ticker;
     private boolean speaker;
+    private long dialedAt;
+    private boolean watching;
 
     @PluginMethod
     public void status(PluginCall call) {
-        call.resolve(new JSObject().put("accessibility", accessibilityOn()).put("phone", phoneState()));
+        call.resolve(new JSObject().put("accessibility", accessibilityOn()).put("phone", phoneState()).put("inCall", inCall()));
     }
 
     @PluginMethod
@@ -109,9 +113,14 @@ public class KpturiCallPlugin extends Plugin {
             call.reject("Permissão de telefone negada");
             return;
         }
+        if (inCall()) {
+            call.reject("Você já está em uma ligação");
+            return;
+        }
         speaker = Boolean.TRUE.equals(call.getBoolean("speaker", false));
         stopWatching();
-        tracker.onDialed(System.currentTimeMillis());
+        dialedAt = System.currentTimeMillis();
+        tracker.onDialed(dialedAt);
         startWatching();
         Intent i = new Intent(Intent.ACTION_CALL, Uri.parse("tel:" + Uri.encode(number))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         try {
@@ -144,14 +153,60 @@ public class KpturiCallPlugin extends Plugin {
             am.setMode(AudioManager.MODE_IN_CALL);
             am.setSpeakerphoneOn(true);
         }
-        String name = event == CallStateTracker.Event.ACTIVE ? "active" : event == CallStateTracker.Event.ENDED ? "ended" : "timeout";
-        if (event != CallStateTracker.Event.ACTIVE) stopWatching();
-        notifyListeners("callState", new JSObject().put("state", name), true);
+        if (event == CallStateTracker.Event.ACTIVE) {
+            notifyListeners("callState", new JSObject().put("state", "active"), true);
+            return;
+        }
+        stopWatching();
+        if (event == CallStateTracker.Event.TIMEOUT) {
+            notifyListeners("callState", new JSObject().put("state", "timeout"), true);
+            return;
+        }
+        // OFFHOOK comes when the call is placed, not when it is answered: the
+        // call log (written right after hang-up) tells whether anyone picked up.
+        final long since = dialedAt;
+        main.postDelayed(() -> notifyListeners("callState",
+            new JSObject().put("state", "ended").put("answered", answered(since)), true), 1500);
+    }
+
+    /** Duration of the app's outgoing call in the call log; unknown → true (keep the recording). */
+    private boolean answered(long since) {
+        String[] cols = { CallLog.Calls.DURATION };
+        String where = CallLog.Calls.TYPE + " = ? AND " + CallLog.Calls.DATE + " >= ?";
+        String[] args = { String.valueOf(CallLog.Calls.OUTGOING_TYPE), String.valueOf(since - 5000) };
+        try (Cursor c = getContext().getContentResolver().query(CallLog.Calls.CONTENT_URI, cols, where, args, CallLog.Calls.DATE + " DESC")) {
+            if (c != null && c.moveToFirst()) return c.getLong(0) > 0;
+        } catch (Exception e) {
+            // no READ_CALL_LOG or no log: keep the recording
+        }
+        return true;
+    }
+
+    private boolean inCall() {
+        try {
+            TelephonyManager tm = getContext().getSystemService(TelephonyManager.class);
+            return tm != null && tm.getCallState() != TelephonyManager.CALL_STATE_IDLE;
+        } catch (SecurityException e) {
+            return false;
+        }
+    }
+
+    /** App closed mid-call (WebView gone): nobody would stop the recorder at hang-up. */
+    @Override
+    protected void handleOnDestroy() {
+        boolean wasWatching = watching;
+        stopWatching();
+        if (wasWatching) {
+            RecorderService svc = RecorderService.Companion.getInstance();
+            if (svc != null) new Thread(svc::finishRecording).start();
+        }
+        super.handleOnDestroy();
     }
 
     @SuppressWarnings("deprecation")
     private void startWatching() {
         telephony = getContext().getSystemService(TelephonyManager.class);
+        watching = true;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             CallStateCallback cb = new CallStateCallback();
             telephony.registerTelephonyCallback(getContext().getMainExecutor(), cb);
@@ -176,6 +231,7 @@ public class KpturiCallPlugin extends Plugin {
     private void stopWatching() {
         if (ticker != null) main.removeCallbacks(ticker);
         ticker = null;
+        watching = false;
         if (telephony != null && stateCallback != null) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && stateCallback instanceof TelephonyCallback) {
                 telephony.unregisterTelephonyCallback((TelephonyCallback) stateCallback);

@@ -5,7 +5,7 @@ function deps(over: Partial<CallDeps> = {}) {
   let onState: ((e: { state: 'active' | 'ended' | 'timeout' }) => void) | null = null
   const d: CallDeps = {
     call: {
-      status: vi.fn(async () => ({ accessibility: true, phone: 'granted' as const })),
+      status: vi.fn(async () => ({ accessibility: true, phone: 'granted' as const, inCall: false })),
       pickContact: vi.fn(async () => ({ name: 'Maria', number: '11999990000' })),
       dial: vi.fn(async () => undefined),
       addListener: vi.fn(async (_e: string, cb: any) => { onState = cb; return { remove: async () => { onState = null } } }) as any,
@@ -19,7 +19,7 @@ function deps(over: Partial<CallDeps> = {}) {
     speaker: () => false,
     ...over,
   }
-  return { d, emit: (state: 'active' | 'ended' | 'timeout') => onState?.({ state }) }
+  return { d, emit: (state: 'active' | 'ended' | 'timeout', answered?: boolean) => onState?.({ state, answered }) }
 }
 
 describe('callRecording', () => {
@@ -58,9 +58,9 @@ describe('callRecording', () => {
     expect(d.meeting.begin).toHaveBeenCalledWith('s1', expect.objectContaining({ callMode: true }))
     expect(d.call.dial).toHaveBeenCalledWith({ number: '11999990000', speaker: true })
     emit('active')
-    emit('ended')
+    emit('ended', true)
     await vi.waitFor(() => expect(states).toEqual(['dialing', 'recording', 'finishing', 'done']))
-    expect(d.meeting.end).toHaveBeenCalledWith('s1')
+    expect(d.meeting.end).toHaveBeenCalledWith('s1', { answered: true })
   })
 
   it('not answered within the limit → session ended, not-answered', async () => {
@@ -69,7 +69,24 @@ describe('callRecording', () => {
     await createCallRecorder(d).start({ name: 'Maria', number: '1' }, { state: (s) => states.push(s) })
     emit('timeout')
     await vi.waitFor(() => expect(states.at(-1)).toBe('not-answered'))
-    expect(d.meeting.end).toHaveBeenCalledWith('s1')
+    expect(d.meeting.end).toHaveBeenCalledWith('s1', { answered: false })
+  })
+
+  it('hung up without being answered (call log duration 0) → not-answered, server told', async () => {
+    const { d, emit } = deps()
+    const states: CallUiState[] = []
+    await createCallRecorder(d).start({ name: 'Maria', number: '1' }, { state: (s) => states.push(s) })
+    emit('active')
+    emit('ended', false)
+    await vi.waitFor(() => expect(states.at(-1)).toBe('not-answered'))
+    expect(d.meeting.end).toHaveBeenCalledWith('s1', { answered: false })
+  })
+
+  it('already on another call → in-call, nothing created', async () => {
+    const { d } = deps()
+    ;(d.call.status as any).mockResolvedValue({ accessibility: true, phone: 'granted', inCall: true })
+    expect(await createCallRecorder(d).start({ name: 'Maria', number: '1' }, { state: () => undefined })).toBe('in-call')
+    expect(d.startSession).not.toHaveBeenCalled()
   })
 
   it('contact without a name → number in the title', async () => {

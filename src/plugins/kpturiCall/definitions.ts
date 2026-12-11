@@ -2,11 +2,13 @@ import type { PluginListenerHandle } from '@capacitor/core'
 
 export type PhonePermission = 'granted' | 'denied' | 'prompt'
 export type PickedContact = { name: string; number: string } | { cancelled: true }
-export type CallStateEvent = { state: 'active' | 'ended' | 'timeout' }
+/** answered (on 'ended'): from the Android call log; false = nobody picked up. */
+export type CallStateEvent = { state: 'active' | 'ended' | 'timeout'; answered?: boolean }
 
 /** "Ligar e gravar" — exists only in the Android apk flavor (see android/app/src/apk). */
 export interface KpturiCallPlugin {
-  status(): Promise<{ accessibility: boolean; phone: PhonePermission }>
+  /** inCall: the phone is already on a call (a recording would capture it). */
+  status(): Promise<{ accessibility: boolean; phone: PhonePermission; inCall: boolean }>
   requestPhonePermission(): Promise<{ phone: PhonePermission }>
   openAccessibilitySettings(): Promise<void>
   pickContact(): Promise<PickedContact>

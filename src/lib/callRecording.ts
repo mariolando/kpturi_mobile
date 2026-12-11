@@ -3,7 +3,7 @@ import type { KpturiCallPlugin } from '../plugins/kpturiCall/definitions'
 import type { MeetingRecorder } from './meetingRecorder'
 
 export type Contact = { name: string; number: string }
-export type StartResult = 'started' | 'needs-accessibility' | 'needs-permission' | 'no-org' | 'session-failed'
+export type StartResult = 'started' | 'needs-accessibility' | 'needs-permission' | 'in-call' | 'no-org' | 'session-failed'
 export type CallUiState = 'dialing' | 'recording' | 'finishing' | 'done' | 'not-answered'
 
 export type CallDeps = {
@@ -37,6 +37,7 @@ export function createCallRecorder(deps: CallDeps) {
       const status = await deps.call.status()
       if (!status.accessibility) return 'needs-accessibility'
       if (status.phone !== 'granted') return 'needs-permission'
+      if (status.inCall) return 'in-call'
       if (!deps.org()) return 'no-org'
 
       let sessionId: string
@@ -48,12 +49,13 @@ export function createCallRecorder(deps: CallDeps) {
 
       const finish = async (last: CallUiState) => {
         await handle.remove().catch(() => undefined)
-        await deps.meeting.end(sessionId).catch((err) => console.error('[call] end', err))
+        // Unanswered: the server ends it without the ata/Autentique flow.
+        await deps.meeting.end(sessionId, { answered: last === 'done' }).catch((err) => console.error('[call] end', err))
         on.state(last)
       }
       const handle = await deps.call.addListener('callState', (e) => {
         if (e.state === 'active') on.state('recording')
-        else if (e.state === 'ended') {
+        else if (e.state === 'ended' && e.answered !== false) {
           on.state('finishing')
           void finish('done')
         } else void finish('not-answered')
