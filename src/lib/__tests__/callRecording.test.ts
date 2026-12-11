@@ -89,6 +89,17 @@ describe('callRecording', () => {
     expect(d.startSession).not.toHaveBeenCalled()
   })
 
+  it('a second start while one is running creates nothing (resume fired twice)', async () => {
+    const { d } = deps()
+    const rec = createCallRecorder(d)
+    const [a, b] = await Promise.all([
+      rec.start({ name: 'Maria', number: '1' }, { state: () => undefined }),
+      rec.start({ name: 'Maria', number: '1' }, { state: () => undefined }),
+    ])
+    expect([a, b].sort()).toEqual(['busy', 'started'])
+    expect(d.startSession).toHaveBeenCalledTimes(1)
+  })
+
   it('contact without a name → number in the title', async () => {
     const { d } = deps()
     await createCallRecorder(d).start({ name: '', number: '11999990000' }, { state: () => undefined })

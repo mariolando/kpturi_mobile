@@ -60,6 +60,8 @@ describe('meetingRecorder', () => {
     const rec = createMeetingRecorder(d)
     await rec.begin('s1', { onEnded: () => undefined, callMode: true })
     expect(d.recorder.start).toHaveBeenCalledWith(expect.objectContaining({ callMode: true, multichannel: false }))
+    // Call audio is far quieter than a meeting: nothing is dropped as silence.
+    expect(d.recorder.start).toHaveBeenCalledWith(expect.objectContaining({ vad: expect.objectContaining({ speechRms: 0, minPeakRms: 0, maxSegmentMs: 30000 }) }))
     expect(hub.setup).not.toHaveBeenCalled()
     listeners.segment({ channel: 0, filePath: 'recordings/c-1.ogg', startedAt: '2026-12-11T10:00:00Z', durationSeconds: 2, sampleRate: 16000, channels: 1, pcmSizeBytes: 64000 })
     await vi.waitFor(() => expect(d.queue.enqueue).toHaveBeenCalled())

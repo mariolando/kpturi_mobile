@@ -25,6 +25,13 @@ class VadSegmenterTest {
         return out
     }
 
+    // Phone call mode: thresholds at 0 = keep everything, cut only at maxSegmentMs.
+    @Test fun zeroThresholdsRecordQuietAudioContinuously() {
+        val quiet = (0 until 1500).map { f -> ShortArray(frame) { i -> (sin(2 * PI * 220 * (f * frame + i) / 16000.0) * 0.004 * Short.MAX_VALUE).toInt().toShort() } }
+        val out = run(quiet, config = VadConfig(speechRms = 0.0, minPeakRms = 0.0, silenceMs = 650, maxSegmentMs = 10_000))
+        assertEquals(listOf(10_000L, 10_000L, 10_000L), out.map { it.durationMs })
+    }
+
     @Test fun pureSilenceProducesNothing() {
         assertTrue(run(silence(5000)).isEmpty())
     }

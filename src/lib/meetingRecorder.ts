@@ -137,8 +137,10 @@ export function createMeetingRecorder(deps: MeetingDeps) {
         multichannel: hub !== null,
         ...(callMode ? { callMode: true } : {}),
         vad: {
-          speechRms: tuning.vad_speech_rms ?? 0.02,
-          minPeakRms: tuning.vad_min_peak_rms ?? 0.03,
+          // A phone call is far quieter than a meeting mic (≈0.003–0.02 RMS
+          // while talking): record all of it, cut only every MAX_SEGMENT_MS.
+          speechRms: callMode ? 0 : (tuning.vad_speech_rms ?? 0.02),
+          minPeakRms: callMode ? 0 : (tuning.vad_min_peak_rms ?? 0.03),
           silenceMs: tuning.vad_silence_ms ?? 900,
           maxSegmentMs: MAX_SEGMENT_MS,
         },

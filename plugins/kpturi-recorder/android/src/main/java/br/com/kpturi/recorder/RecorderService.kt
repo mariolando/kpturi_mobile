@@ -251,6 +251,9 @@ class RecorderService : Service() {
         val sumSq = DoubleArray(channels)
         val peak = DoubleArray(channels)
         var windowSamples = 0
+        var diagRms = 0.0
+        var diagPeak = 0.0
+        var diagWindows = 0
         val interleaved = ShortArray(FRAME * channels)
         val frames = Array(channels) { ShortArray(FRAME) }
         val t0 = System.currentTimeMillis()
@@ -284,6 +287,15 @@ class RecorderService : Service() {
                 lastLevel = now
                 for (ch in 0 until channels) {
                     val rms = kotlin.math.sqrt(sumSq[ch] / windowSamples)
+                    if (opts.callMode) {
+                        // Diagnostic (call recording): loudest 100 ms window of each second.
+                        if (rms > diagRms) diagRms = rms
+                        if (peak[ch] > diagPeak) diagPeak = peak[ch]
+                        if (++diagWindows >= 10) {
+                            Log.i(TAG, "call level rms=%.4f peak=%.4f".format(diagRms, diagPeak))
+                            diagRms = 0.0; diagPeak = 0.0; diagWindows = 0
+                        }
+                    }
                     listener?.onLevel(ch, rms, peak[ch], segmenters[ch].isSpeaking())
                     sumSq[ch] = 0.0
                     peak[ch] = 0.0
