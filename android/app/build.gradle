@@ -31,6 +31,13 @@ android {
             }
         }
     }
+    // loja = Google Play / igual a antes. apk = instalado fora da loja, com
+    // "Ligar e gravar" (acessibilidade + permissões de ligação em src/apk/).
+    flavorDimensions "dist"
+    productFlavors {
+        loja { dimension "dist" }
+        apk { dimension "dist" }
+    }
     buildTypes {
         release {
             if (keystorePropsFile.exists()) signingConfig signingConfigs.release
