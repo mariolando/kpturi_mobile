@@ -267,10 +267,15 @@ export const kpturiApi = {
     })
   },
   /** notifyDevices=false: recorded phone call, the org's devices are not commanded. */
-  assistantStart(draft: AssistantDraft, opts: { notifyDevices?: boolean } = {}) {
+  /** call: recorded phone call — who was called and the phone mic, so the server splits the two voices. */
+  assistantStart(draft: AssistantDraft, opts: { notifyDevices?: boolean; call?: { contactName: string; deviceId: string } } = {}) {
     return request<AssistantStartResponse>('/assistant/start', {
       method: 'POST',
-      body: JSON.stringify(opts.notifyDevices === undefined ? { draft } : { draft, notify_devices: opts.notifyDevices }),
+      body: JSON.stringify({
+        draft,
+        ...(opts.notifyDevices === undefined ? {} : { notify_devices: opts.notifyDevices }),
+        ...(opts.call ? { call_contact_name: opts.call.contactName, call_device_id: opts.call.deviceId } : {}),
+      }),
     })
   },
   transcribe(blob: Blob) {

@@ -315,7 +315,7 @@ class RecorderService : Service() {
         encoder.execute {
             try {
                 val file = File(recordingsDir(this), "${UUID.randomUUID()}.ogg")
-                OpusSegmentEncoder.encode(seg.pcm, file, opts.bitrate)
+                OpusSegmentEncoder.encode(if (opts.callMode) CallGain.normalize(seg.pcm) else seg.pcm, file, opts.bitrate)
                 val startedAt = Instant.ofEpochMilli(seg.startedAtMs).toString()
                 // Sidecar: lets the app recover segments whose event never reached JS.
                 val meta = org.json.JSONObject()

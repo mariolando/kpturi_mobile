@@ -9,7 +9,7 @@ export type CallUiState = 'dialing' | 'recording' | 'finishing' | 'done' | 'not-
 export type CallDeps = {
   call: Pick<KpturiCallPlugin, 'status' | 'pickContact' | 'dial' | 'addListener'>
   /** Creates the session on the server (devices not notified); returns its id. */
-  startSession(title: string): Promise<string>
+  startSession(title: string, contactName: string): Promise<string>
   meeting: Pick<MeetingRecorder, 'begin' | 'end'>
   org(): string | null
   /** User setting: speakerphone on when the call becomes active. */
@@ -40,7 +40,8 @@ export function createCallRecorder(deps: CallDeps) {
 
     let sessionId: string
     try {
-      sessionId = await deps.startSession(`Ligação com ${contact.name.trim() || contact.number}`)
+      const who = contact.name.trim() || contact.number
+      sessionId = await deps.startSession(`Ligação com ${who}`, who)
     } catch {
       return 'session-failed'
     }

@@ -84,8 +84,15 @@ export function callSpeaker(): boolean {
 /** "Ligar e gravar" (Android apk build only — see callRecordingAvailable). */
 export const callRecorder = createCallRecorder({
   call: KpturiCall,
-  startSession: (title) =>
-    kpturiApi.assistantStart({ ...initialDraft, title, organization_id: currentOrg() }, { notifyDevices: false }).then((r) => r.session_id),
+  startSession: async (title, contactName) => {
+    // Segments of the call come from this phone's channel 0 (see meetingRecorder).
+    const deviceId = `${await getPhoneDeviceId()}:ch0`
+    const r = await kpturiApi.assistantStart(
+      { ...initialDraft, title, organization_id: currentOrg() },
+      { notifyDevices: false, call: { contactName, deviceId } },
+    )
+    return r.session_id
+  },
   meeting,
   org: currentOrg,
   speaker: callSpeaker,

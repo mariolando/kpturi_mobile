@@ -54,7 +54,7 @@ describe('callRecording', () => {
     const states: CallUiState[] = []
     const r = await createCallRecorder(d).start({ name: 'Maria', number: '11999990000' }, { state: (s) => states.push(s) })
     expect(r).toBe('started')
-    expect(d.startSession).toHaveBeenCalledWith('Ligação com Maria')
+    expect(d.startSession).toHaveBeenCalledWith('Ligação com Maria', 'Maria')
     expect(d.meeting.begin).toHaveBeenCalledWith('s1', expect.objectContaining({ callMode: true }))
     expect(d.call.dial).toHaveBeenCalledWith({ number: '11999990000', speaker: true })
     emit('active')
@@ -103,7 +103,7 @@ describe('callRecording', () => {
   it('contact without a name → number in the title', async () => {
     const { d } = deps()
     await createCallRecorder(d).start({ name: '', number: '11999990000' }, { state: () => undefined })
-    expect(d.startSession).toHaveBeenCalledWith('Ligação com 11999990000')
+    expect(d.startSession).toHaveBeenCalledWith('Ligação com 11999990000', '11999990000')
   })
 
   it('picker cancelled → null', async () => {
