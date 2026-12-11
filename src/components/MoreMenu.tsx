@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks'
-import { AudioLines, Building2, DoorOpen, LogOut, MoreHorizontal, Play, Radio, Settings, Square, Usb, X } from 'lucide-react'
+import { AudioLines, Building2, DoorOpen, LogOut, MoreHorizontal, PhoneCall, Play, Radio, Settings, Square, Usb, X } from 'lucide-react'
 import { me } from '../lib/auth'
 
 /** Touch access, collapsed on purpose: the assistant is meant to be driven by voice. */
@@ -12,6 +12,7 @@ export function MoreMenu({
   onJoin,
   onHub,
   onMicCheck,
+  onCall,
   onSettings,
 }: {
   running: boolean
@@ -22,6 +23,8 @@ export function MoreMenu({
   onJoin?: () => void
   onHub?: () => void
   onMicCheck?: () => void
+  /** "Ligar e gravar" (Android apk build only). */
+  onCall?: () => void
   onSettings: () => void
 }) {
   const [open, setOpen] = useState(false)
@@ -44,6 +47,7 @@ export function MoreMenu({
               {onJoin && <button type="button" role="menuitem" onClick={run(onJoin)}><Radio size={18} /> Entrar em sessão em andamento</button>}
             </>
           )}
+          {!running && onCall && <button type="button" role="menuitem" onClick={run(onCall)}><PhoneCall size={18} /> Ligar e gravar</button>}
           {!running && onMicCheck && <button type="button" role="menuitem" onClick={run(onMicCheck)}><AudioLines size={18} /> Testar microfones</button>}
           {onHub && <button type="button" role="menuitem" onClick={run(onHub)}><Usb size={18} /> Hub de microfones</button>}
           <button type="button" role="menuitem" onClick={run(onSettings)}><Settings size={18} /> Configurações</button>

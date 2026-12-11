@@ -74,6 +74,8 @@ import { MIC_BLOCKED_MESSAGE } from './lib/micPermission'
 import { backgroundActive, shouldAskBattery } from './lib/background'
 import { BatteryPrompt } from './components/BatteryPrompt'
 import { MicCheckSheet } from './components/MicCheckSheet'
+import { CallSheet } from './components/CallSheet'
+import { callRecordingAvailable } from './lib/callRecording'
 import { App as CapApp } from '@capacitor/app'
 import { mobileApi, presence, type ActiveSession } from './lib/meeting'
 import { ENDED_REMOTELY, RECORDING_STARTED, meeting } from './lib/phoneRecording'
@@ -105,6 +107,7 @@ function App({ micAllowed = true }: { micAllowed?: boolean }) {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [batteryAsk, setBatteryAsk] = useState(false)
   const [micCheckOpen, setMicCheckOpen] = useState(false)
+  const [callOpen, setCallOpen] = useState(false)
   useEffect(() => { void shouldAskBattery().then(setBatteryAsk) }, [])
   useEffect(() => { void initHub() }, [])
   // Portal shows this phone and its mics as online while the app is open.
@@ -1235,10 +1238,12 @@ function App({ micAllowed = true }: { micAllowed?: boolean }) {
           onJoin={onJoin}
           onHub={onHub}
           onMicCheck={onMicCheck}
+          onCall={callRecordingAvailable() ? () => setCallOpen(true) : undefined}
           onSettings={onOpenSettings}
         />
       )}
       {hubOpen && <HubChannels onClose={() => setHubOpen(false)} />}
+      {callOpen && <CallSheet onClose={() => setCallOpen(false)} />}
       {micCheckOpen && <MicCheckSheet onClose={() => { setMicCheckOpen(false); setMuted(false) }} />}
       {batteryAsk && <BatteryPrompt onClose={() => setBatteryAsk(false)} />}
       {settingsOpen && (

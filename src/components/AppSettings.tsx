@@ -3,6 +3,8 @@ import { BatteryCharging, Building2, CloudUpload, LogOut, Settings, Usb, X } fro
 import { currentOrg, me } from '../lib/auth'
 import { backgroundActive, batteryUnrestricted } from '../lib/background'
 import { KpturiRecorder } from '../plugins/kpturiRecorder'
+import { callRecordingAvailable } from '../lib/callRecording'
+import { CALL_SPEAKER_KEY, callSpeaker } from '../lib/meeting'
 
 /** Phone settings (the kiosk's KBOX admin dialog does not apply: the login already identifies the user). */
 export function AppSettings({ organizationName, pending, running, onHub, onClose }: {
@@ -14,6 +16,11 @@ export function AppSettings({ organizationName, pending, running, onHub, onClose
 }) {
   const user = me()
   const [unrestricted, setUnrestricted] = useState(true)
+  const [speaker, setSpeaker] = useState(callSpeaker)
+  const toggleSpeaker = (on: boolean) => {
+    setSpeaker(on)
+    try { localStorage.setItem(CALL_SPEAKER_KEY, on ? '1' : '0') } catch { /* private storage off: keeps the default */ }
+  }
   useEffect(() => { void batteryUnrestricted().then(setUnrestricted) }, [])
   const fire = (name: string) => () => { onClose(); window.dispatchEvent(new Event(name)) }
   return (
@@ -30,6 +37,12 @@ export function AppSettings({ organizationName, pending, running, onHub, onClose
           <div><dt><BatteryCharging size={16} /> Segundo plano</dt><dd>{!backgroundActive() ? 'só com o app aberto' : unrestricted ? 'ativo, sem restrição' : 'ativo, bateria restrita'}</dd></div>
           <div><dt>Versão</dt><dd>{__APP_VERSION__}</dd></div>
         </dl>
+        {callRecordingAvailable() && (
+          <label className="hub-switch">
+            <input type="checkbox" checked={speaker} onChange={(e) => toggleSpeaker(e.currentTarget.checked)} />
+            <span>Viva-voz automático nas ligações gravadas</span>
+          </label>
+        )}
         <p className="hint-text">As respostas por voz e os ajustes de escuta seguem o card “Assistente de voz” do portal.</p>
         <div className="app-settings-actions">
           <button type="button" onClick={() => { onClose(); onHub() }}><Usb size={18} /> Hub de microfones</button>

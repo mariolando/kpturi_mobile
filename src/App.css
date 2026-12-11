@@ -1738,3 +1738,9 @@ h2 { margin: 0; font-size: 21px; letter-spacing: -.03em; }
   .ready-card { padding: 20px; }
   .ready-card .confirm-grid { grid-template-columns: 1fr 1fr; }
 }
+
+/* Ligar e gravar (versão APK) */
+.call-number { display: flex; flex-direction: column; gap: 6px; margin: 12px 0; font-weight: 600; }
+.call-number input {
+  min-height: 48px; padding: 0 14px; border: 1px solid var(--border); border-radius: 12px; background: #fff; color: var(--text); font-size: 18px;
+}
