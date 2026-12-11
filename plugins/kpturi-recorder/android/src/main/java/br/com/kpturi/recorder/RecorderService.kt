@@ -35,6 +35,8 @@ data class RecorderOptions(
     val preferredInputId: Int?,
     /** Mic check: levels only, nothing is recorded or encoded. */
     val meterOnly: Boolean = false,
+    /** Phone call: VOICE_RECOGNITION source (falls back to MIC), one channel. */
+    val callMode: Boolean = false,
 )
 
 /** Service → plugin events. */
@@ -186,19 +188,32 @@ class RecorderService : Service() {
     private fun begin(opts: RecorderOptions) {
         audioManager = getSystemService(AudioManager::class.java)
         val input = pickInput(opts)
-        val channels = if (opts.multichannel) (input?.channelCounts?.maxOrNull() ?: 1).coerceIn(1, 8) else 1
+        val channels = if (opts.multichannel && !opts.callMode) (input?.channelCounts?.maxOrNull() ?: 1).coerceIn(1, 8) else 1
         val format = AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(SAMPLE_RATE).apply {
             if (channels > 1) setChannelIndexMask((1 shl channels) - 1) else setChannelMask(AudioFormat.CHANNEL_IN_MONO)
         }.build()
         val minBuf = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        val rec = try {
-            AudioRecord.Builder()
-                .setAudioSource(MediaRecorder.AudioSource.MIC)
-                .setAudioFormat(format)
-                .setBufferSizeInBytes(maxOf(minBuf, FRAME * 2 * channels) * 4)
-                .build()
-        } catch (e: Exception) {
-            listener?.onError("Não foi possível abrir o microfone: ${e.message}")
+        // Phone call: VOICE_RECOGNITION carries both sides on most devices (with
+        // the app's accessibility service on); some refuse it, then plain MIC.
+        val sources = if (opts.callMode) listOf(MediaRecorder.AudioSource.VOICE_RECOGNITION, MediaRecorder.AudioSource.MIC)
+            else listOf(MediaRecorder.AudioSource.MIC)
+        var lastError: Exception? = null
+        var rec: AudioRecord? = null
+        for (source in sources) {
+            try {
+                val candidate = AudioRecord.Builder()
+                    .setAudioSource(source)
+                    .setAudioFormat(format)
+                    .setBufferSizeInBytes(maxOf(minBuf, FRAME * 2 * channels) * 4)
+                    .build()
+                if (candidate.state == AudioRecord.STATE_INITIALIZED) { rec = candidate; break }
+                candidate.release()
+            } catch (e: Exception) {
+                lastError = e
+            }
+        }
+        if (rec == null) {
+            listener?.onError("Não foi possível abrir o microfone: ${lastError?.message ?: "não inicializou"}")
             stopSelf()
             return
         }

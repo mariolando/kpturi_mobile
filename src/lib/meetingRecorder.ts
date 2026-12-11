@@ -58,6 +58,7 @@ export function createMeetingRecorder(deps: MeetingDeps) {
   let running = false
   let lastVoiceAt = 0
   let hub: HubLike | null = null
+  let callMode = false
   const levelListeners = new Set<(l: LevelEvent) => void>()
 
   /** Registers this phone and its mic in the organization (idempotent). */
@@ -76,7 +77,8 @@ export function createMeetingRecorder(deps: MeetingDeps) {
       segment_id: segmentId,
       device_id: `${phoneId}:ch${s.channel}`,
       session_id: sessionId,
-      speaker_name: deps.me()?.name ?? '',
+      // A recorded phone call has both voices on this mic: the server splits them.
+      speaker_name: callMode ? '' : (deps.me()?.name ?? ''),
       started_at: s.startedAt,
       duration_seconds: s.durationSeconds,
       sample_rate: s.sampleRate,
@@ -110,11 +112,12 @@ export function createMeetingRecorder(deps: MeetingDeps) {
       return () => levelListeners.delete(cb)
     },
 
-    async begin(id: string, opts: { onEnded: () => void; onError?: (message: string) => void }): Promise<{ channels: number; inputName: string }> {
+    async begin(id: string, opts: { onEnded: () => void; onError?: (message: string) => void; callMode?: boolean }): Promise<{ channels: number; inputName: string }> {
       if (running) await stopRecorder()
       sessionId = id
+      callMode = opts.callMode ?? false
       await register()
-      hub = deps.hub?.() ?? null
+      hub = callMode ? null : (deps.hub?.() ?? null)
       if (hub) await hub.setup(hub.expectedChannels())
       const tuning = (await deps.api.voiceTuning().catch(() => null)) ?? {}
       handles = [
@@ -132,6 +135,7 @@ export function createMeetingRecorder(deps: MeetingDeps) {
         deviceId: phoneId,
         bitrate: 32000,
         multichannel: hub !== null,
+        ...(callMode ? { callMode: true } : {}),
         vad: {
           speechRms: tuning.vad_speech_rms ?? 0.02,
           minPeakRms: tuning.vad_min_peak_rms ?? 0.03,

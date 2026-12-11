@@ -13,6 +13,8 @@ export interface RecorderStartOptions {
   inputId?: string
   /** Mic check: emit levels only, record nothing. */
   meterOnly?: boolean
+  /** Android: recording a phone call (VOICE_RECOGNITION source, one channel). */
+  callMode?: boolean
 }
 
 export interface SegmentReady {

@@ -51,6 +51,22 @@ describe('meetingRecorder', () => {
     expect(rec.active()).toBe(true)
   })
 
+  it('begin with callMode starts the recorder in call mode without the hub', async () => {
+    const hub = {
+      setup: vi.fn(async () => undefined), expectedChannels: () => 2, started: vi.fn(),
+      onLevel: vi.fn(), onInputChanged: vi.fn(), onSegment: vi.fn(() => null),
+    }
+    const { d, listeners } = deps({ hub: () => hub })
+    const rec = createMeetingRecorder(d)
+    await rec.begin('s1', { onEnded: () => undefined, callMode: true })
+    expect(d.recorder.start).toHaveBeenCalledWith(expect.objectContaining({ callMode: true, multichannel: false }))
+    expect(hub.setup).not.toHaveBeenCalled()
+    listeners.segment({ channel: 0, filePath: 'recordings/c-1.ogg', startedAt: '2026-12-11T10:00:00Z', durationSeconds: 2, sampleRate: 16000, channels: 1, pcmSizeBytes: 64000 })
+    await vi.waitFor(() => expect(d.queue.enqueue).toHaveBeenCalled())
+    // Both voices of the call are on this one mic: the server splits them.
+    expect((d.queue.enqueue as any).mock.calls[0][0].metadata.speaker_name).toBe('')
+  })
+
   it('segment event enqueues with recording startedAt', async () => {
     const { d, listeners } = deps({ clock: () => ({ clock_synced: true, clock_offset_ms: -250 }) })
     const rec = createMeetingRecorder(d)
