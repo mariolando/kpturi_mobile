@@ -1,6 +1,9 @@
 import { Capacitor } from '@capacitor/core'
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem'
 import { KpturiRecorder } from '../plugins/kpturiRecorder'
+import { KpturiCall } from '../plugins/kpturiCall'
+import { initialDraft } from './appHelpers'
+import { createCallRecorder } from './callRecording'
 import { authFetch, kpturiApi } from './api'
 import { currentOrg, getPhoneDeviceId, me } from './auth'
 import { createMeetingRecorder } from './meetingRecorder'
@@ -64,6 +67,27 @@ export const meeting = createMeetingRecorder({
       await Filesystem.deleteFile({ path, directory: Directory.Data }).catch(() => undefined)
     }
   },
+})
+
+/** User setting "viva-voz automático nas ligações gravadas" (default off). */
+export const CALL_SPEAKER_KEY = 'call.speaker'
+
+export function callSpeaker(): boolean {
+  try {
+    return localStorage.getItem(CALL_SPEAKER_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+/** "Ligar e gravar" (Android apk build only — see callRecordingAvailable). */
+export const callRecorder = createCallRecorder({
+  call: KpturiCall,
+  startSession: (title) =>
+    kpturiApi.assistantStart({ ...initialDraft, title, organization_id: currentOrg() }, { notifyDevices: false }).then((r) => r.session_id),
+  meeting,
+  org: currentOrg,
+  speaker: callSpeaker,
 })
 
 /**

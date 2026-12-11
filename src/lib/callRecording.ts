@@ -1,0 +1,75 @@
+import { Capacitor } from '@capacitor/core'
+import type { KpturiCallPlugin } from '../plugins/kpturiCall/definitions'
+import type { MeetingRecorder } from './meetingRecorder'
+
+export type Contact = { name: string; number: string }
+export type StartResult = 'started' | 'needs-accessibility' | 'needs-permission' | 'no-org' | 'session-failed'
+export type CallUiState = 'dialing' | 'recording' | 'finishing' | 'done' | 'not-answered'
+
+export type CallDeps = {
+  call: Pick<KpturiCallPlugin, 'status' | 'pickContact' | 'dial' | 'addListener'>
+  /** Creates the session on the server (devices not notified); returns its id. */
+  startSession(title: string): Promise<string>
+  meeting: Pick<MeetingRecorder, 'begin' | 'end'>
+  org(): string | null
+  /** User setting: speakerphone on when the call becomes active. */
+  speaker(): boolean
+}
+
+/** "Ligar e gravar" exists only in the Android apk build. */
+export function callRecordingAvailable(): boolean {
+  return Capacitor.isPluginAvailable('KpturiCall')
+}
+
+/**
+ * A call started by the app's button: session first, recorder running
+ * before dialing (the ring is recorded too), session ended on hang-up or
+ * when the call never becomes active (native 60 s limit).
+ */
+export function createCallRecorder(deps: CallDeps) {
+  return {
+    async pick(): Promise<Contact | null> {
+      const picked = await deps.call.pickContact()
+      return 'cancelled' in picked ? null : picked
+    },
+
+    async start(contact: Contact, on: { state(s: CallUiState): void }): Promise<StartResult> {
+      const status = await deps.call.status()
+      if (!status.accessibility) return 'needs-accessibility'
+      if (status.phone !== 'granted') return 'needs-permission'
+      if (!deps.org()) return 'no-org'
+
+      let sessionId: string
+      try {
+        sessionId = await deps.startSession(`Ligação com ${contact.name.trim() || contact.number}`)
+      } catch {
+        return 'session-failed'
+      }
+
+      const finish = async (last: CallUiState) => {
+        await handle.remove().catch(() => undefined)
+        await deps.meeting.end(sessionId).catch((err) => console.error('[call] end', err))
+        on.state(last)
+      }
+      const handle = await deps.call.addListener('callState', (e) => {
+        if (e.state === 'active') on.state('recording')
+        else if (e.state === 'ended') {
+          on.state('finishing')
+          void finish('done')
+        } else void finish('not-answered')
+      })
+
+      try {
+        await deps.meeting.begin(sessionId, { onEnded: () => undefined, callMode: true })
+        on.state('dialing')
+        await deps.call.dial({ number: contact.number, speaker: deps.speaker() })
+      } catch (err) {
+        await finish('not-answered')
+        throw err
+      }
+      return 'started'
+    },
+  }
+}
+
+export type CallRecorder = ReturnType<typeof createCallRecorder>

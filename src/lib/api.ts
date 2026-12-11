@@ -266,10 +266,11 @@ export const kpturiApi = {
       body: JSON.stringify(body),
     })
   },
-  assistantStart(draft: AssistantDraft) {
+  /** notifyDevices=false: recorded phone call, the org's devices are not commanded. */
+  assistantStart(draft: AssistantDraft, opts: { notifyDevices?: boolean } = {}) {
     return request<AssistantStartResponse>('/assistant/start', {
       method: 'POST',
-      body: JSON.stringify({ draft }),
+      body: JSON.stringify(opts.notifyDevices === undefined ? { draft } : { draft, notify_devices: opts.notifyDevices }),
     })
   },
   transcribe(blob: Blob) {
