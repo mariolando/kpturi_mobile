@@ -28,10 +28,12 @@ keytool -genkeypair -v -keystore kpturi-release.jks -alias kpturi -keyalg RSA -k
 ```
 cd android
 set JAVA_HOME=C:\Users\User\.jdks\jdk-21.0.13.1+2
-gradlew.bat bundleRelease
+gradlew.bat bundleLojaRelease
 ```
 
-Sai em `android/app/build/outputs/bundle/release/app-release.aab`.
+Sai em `android/app/build/outputs/bundle/lojaRelease/app-loja-release.aab`.
+
+> Use sempre a variante **loja** na Play. A variante **apk** (abaixo) tem acessibilidade e permissões de ligação, que a Play recusa.
 
 ### Play Console — o que a revisão pede
 
@@ -45,6 +47,28 @@ Sai em `android/app/build/outputs/bundle/release/app-release.aab`.
   - criptografia em trânsito: sim (HTTPS); exclusão: pelo portal/administrador da organização.
 - **Acesso ao app**: informar um usuário e senha de teste de uma organização de demonstração.
 - Público-alvo: adultos (18+), uso profissional.
+
+## Android — versão APK (Ligar e gravar), fora da loja
+
+Mesmo app, com o botão **Ligar e gravar** no menu (escolhe um contato, liga pelo discador e grava a ligação como uma sessão). Mesmo `applicationId`: instala por cima da versão da loja e mantém o login.
+
+```
+npm run build && npx cap sync android
+cd android
+set JAVA_HOME=C:\Users\User\.jdks\jdk-21.0.13.1+2
+gradlew.bat assembleApkRelease
+```
+
+Sai em `android/app/build/outputs/apk/apk/release/app-apk-release.apk` (assinado com a chave de `keystore.properties`). Sem a chave, para teste: `gradlew.bat assembleApkDebug` → `android/app/build/outputs/apk/apk/debug/app-apk-debug.apk`.
+
+> Um APK de debug não atualiza um app instalado pela Play (assinaturas diferentes): desinstale antes.
+
+No aparelho:
+1. Instalar o APK (permitir "instalar apps desconhecidos" para o navegador/gerenciador de arquivos).
+2. Entrar no app → menu **⋯** → **Ligar e gravar**. Na primeira vez o app pede a permissão de telefone e leva à tela de **Acessibilidade** do Android: *Apps instalados / Serviços instalados → KPTURI Assistente → Ativar*.
+3. Se a voz da outra pessoa sair baixa no aparelho, ligar **Configurações → Viva-voz automático nas ligações gravadas**.
+
+Testar em cada modelo de aparelho que o cliente usa: a captura da voz do outro lado varia por marca/versão do Android.
 
 ## iOS (App Store) — precisa de um Mac
 
