@@ -1746,3 +1746,15 @@ h2 { margin: 0; font-size: 21px; letter-spacing: -.03em; }
 }
 /* Keyboard open on a sheet with a text field: sit at the top, out of its way. */
 .sheet-backdrop.sheet-top { align-items: flex-start; padding-top: max(12px, env(safe-area-inset-top)); }
+
+/* Minhas sessões: atas and inteiro teor */
+.my-sessions .active-sessions li { flex-direction: column; align-items: stretch; }
+.my-session-head { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; text-align: left; background: none; color: var(--text); }
+.my-session-head span { display: flex; flex-direction: column; min-width: 0; }
+.my-session-head strong { overflow-wrap: anywhere; }
+.my-session-docs { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+.my-session-doc { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.my-session-doc small { color: var(--muted); }
+.my-session-actions { display: flex; gap: 8px; }
+.my-session-actions button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border-radius: 14px; background: #ede9fe; color: var(--primary-dark); font-weight: 700; }
+.my-session-actions button.primary { background: var(--primary); color: #fff; }
