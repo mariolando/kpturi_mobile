@@ -9,7 +9,6 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
-import android.provider.CallLog;
 import android.provider.ContactsContract;
 import android.provider.Settings;
 import android.telephony.PhoneStateListener;
@@ -35,7 +34,7 @@ import com.getcapacitor.annotation.PermissionCallback;
 @CapacitorPlugin(
     name = "KpturiCall",
     permissions = {
-        @Permission(alias = "phone", strings = { Manifest.permission.CALL_PHONE, Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_CALL_LOG }),
+        @Permission(alias = "phone", strings = { Manifest.permission.CALL_PHONE, Manifest.permission.READ_PHONE_STATE }),
     }
 )
 public class KpturiCallPlugin extends Plugin {
@@ -45,7 +44,6 @@ public class KpturiCallPlugin extends Plugin {
     private Object stateCallback; // TelephonyCallback (API 31+) or PhoneStateListener
     private Runnable ticker;
     private boolean speaker;
-    private long dialedAt;
     private boolean watching;
 
     @PluginMethod
@@ -119,8 +117,7 @@ public class KpturiCallPlugin extends Plugin {
         }
         speaker = Boolean.TRUE.equals(call.getBoolean("speaker", false));
         stopWatching();
-        dialedAt = System.currentTimeMillis();
-        tracker.onDialed(dialedAt);
+        tracker.onDialed(System.currentTimeMillis());
         startWatching();
         Intent i = new Intent(Intent.ACTION_CALL, Uri.parse("tel:" + Uri.encode(number))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         try {
@@ -163,23 +160,8 @@ public class KpturiCallPlugin extends Plugin {
             return;
         }
         // OFFHOOK comes when the call is placed, not when it is answered: the
-        // call log (written right after hang-up) tells whether anyone picked up.
-        final long since = dialedAt;
-        main.postDelayed(() -> notifyListeners("callState",
-            new JSObject().put("state", "ended").put("answered", answered(since)), true), 1500);
-    }
-
-    /** Duration of the app's outgoing call in the call log; unknown → true (keep the recording). */
-    private boolean answered(long since) {
-        String[] cols = { CallLog.Calls.DURATION };
-        String where = CallLog.Calls.TYPE + " = ? AND " + CallLog.Calls.DATE + " >= ?";
-        String[] args = { String.valueOf(CallLog.Calls.OUTGOING_TYPE), String.valueOf(since - 5000) };
-        try (Cursor c = getContext().getContentResolver().query(CallLog.Calls.CONTENT_URI, cols, where, args, CallLog.Calls.DATE + " DESC")) {
-            if (c != null && c.moveToFirst()) return c.getLong(0) > 0;
-        } catch (Exception e) {
-            // no READ_CALL_LOG or no log: keep the recording
-        }
-        return true;
+        // server decides "não atendida" from the recording (no speech at all).
+        notifyListeners("callState", new JSObject().put("state", "ended"), true);
     }
 
     private boolean inCall() {

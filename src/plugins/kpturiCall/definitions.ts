@@ -2,7 +2,7 @@ import type { PluginListenerHandle } from '@capacitor/core'
 
 export type PhonePermission = 'granted' | 'denied' | 'prompt'
 export type PickedContact = { name: string; number: string } | { cancelled: true }
-/** answered (on 'ended'): from the Android call log; false = nobody picked up. */
+/** answered: false only when known unanswered; otherwise the server decides from the recording. */
 export type CallStateEvent = { state: 'active' | 'ended' | 'timeout'; answered?: boolean }
 
 /** "Ligar e gravar" — exists only in the Android apk flavor (see android/app/src/apk). */
