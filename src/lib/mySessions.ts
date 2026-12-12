@@ -53,8 +53,9 @@ export function createDocumentActions(deps: DocumentDeps) {
     const name = documentFileName(kind, title, date)
     try {
       return { name, uri: await deps.download(doc.url, name) }
-    } catch {
-      throw new Error('Não consegui baixar o documento. Verifique a internet e tente de novo.')
+    } catch (err) {
+      console.error('[documents] download failed', err)
+      throw new Error('Não consegui baixar o documento. Tente de novo em instantes.')
     }
   }
   return {
@@ -72,8 +73,9 @@ export function createDocumentActions(deps: DocumentDeps) {
 /** Android + iOS: download to the cache, then the system share sheet / PDF viewer. */
 export const documentActions = createDocumentActions({
   async download(url, fileName) {
-    const path = `docs/${fileName}`
-    await Filesystem.downloadFile({ url, path, directory: Directory.Cache, recursive: true })
+    // Straight in the cache folder: Android's downloadFile does not create sub-folders.
+    const path = fileName
+    await Filesystem.downloadFile({ url, path, directory: Directory.Cache })
     return (await Filesystem.getUri({ path, directory: Directory.Cache })).uri
   },
   async share(uri, title) {
