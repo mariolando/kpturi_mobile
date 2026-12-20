@@ -151,3 +151,55 @@ describe('auth', () => {
     expect(await auth.restore()).toBeNull()
   })
 })
+
+describe('bancos', () => {
+  const BANCOS = [{ slug: 'producao', name: 'Produção' }, { slug: 'teste', name: 'Teste' }]
+
+  it('login sends db and stores the bank', async () => {
+    mockFetch(() => json(200, LOGIN_OK))
+    const { auth } = await freshModules()
+    await auth.login('ana', 'x', BANCOS[1])
+    expect(calls[0].body.db).toBe('teste')
+    expect(auth.currentDb()).toEqual(BANCOS[1])
+    expect(auth.lastDb()).toBe('teste')
+  })
+
+  it('login without bank omits db', async () => {
+    mockFetch(() => json(200, LOGIN_OK))
+    const { auth } = await freshModules()
+    await auth.login('ana', 'x')
+    expect('db' in calls[0].body).toBe(false)
+    expect(auth.currentDb().slug).toBe('producao')
+  })
+
+  it('lists databases and hides the select with one bank', async () => {
+    mockFetch(() => json(200, BANCOS.slice(0, 1)))
+    const { auth } = await freshModules()
+    const list = await auth.listDatabases()
+    expect(auth.showBancoSelect(list)).toBe(false)
+    expect(auth.showBancoSelect(BANCOS)).toBe(true)
+  })
+
+  it('listDatabases fails soft', async () => {
+    mockFetch(() => json(500, {}))
+    const { auth } = await freshModules()
+    expect(await auth.listDatabases()).toEqual([])
+  })
+
+  it('remembers the last choice if still active', async () => {
+    const { auth } = await freshModules()
+    localStorage.setItem('kpturi.last_db', 'teste')
+    expect(auth.initialDb(BANCOS)?.slug).toBe('teste')
+    localStorage.setItem('kpturi.last_db', 'sumiu')
+    expect(auth.initialDb(BANCOS)?.slug).toBe('producao')
+  })
+
+  it('restore brings the bank back', async () => {
+    mockFetch(() => json(200, LOGIN_OK))
+    const { auth } = await freshModules()
+    await auth.login('ana', 'x', BANCOS[1])
+    const again = await freshModules()
+    await again.auth.restore()
+    expect(again.auth.currentDb()).toEqual(BANCOS[1])
+  })
+})

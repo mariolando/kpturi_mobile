@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks'
 import { BatteryCharging, Building2, CloudUpload, LogOut, Settings, Usb, X } from 'lucide-react'
-import { currentOrg, me } from '../lib/auth'
+import { currentDb, currentOrg, me } from '../lib/auth'
 import { backgroundActive, batteryUnrestricted } from '../lib/background'
 import { KpturiRecorder } from '../plugins/kpturiRecorder'
 import { callRecordingAvailable } from '../lib/callRecording'
@@ -32,6 +32,7 @@ export function AppSettings({ organizationName, pending, running, onHub, onClose
         </div>
         <dl>
           <div><dt>Usuário</dt><dd>{user?.name}{user?.role === 'admin' ? ' · administrador' : ''}</dd></div>
+          <div><dt>Banco</dt><dd>{currentDb().name}</dd></div>
           <div><dt>Organização</dt><dd>{organizationName || currentOrg() || '—'}</dd></div>
           <div><dt><CloudUpload size={16} /> Áudio aguardando envio</dt><dd>{pending ? `${pending} ${pending === 1 ? 'trecho' : 'trechos'}` : 'nada pendente'}</dd></div>
           <div><dt><BatteryCharging size={16} /> Segundo plano</dt><dd>{!backgroundActive() ? 'só com o app aberto' : unrestricted ? 'ativo, sem restrição' : 'ativo, bateria restrita'}</dd></div>

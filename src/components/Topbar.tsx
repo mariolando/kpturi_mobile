@@ -1,4 +1,5 @@
 import { memo } from 'preact/compat'
+import { currentDb } from '../lib/auth'
 import { Activity, Cloud, CloudUpload, Cpu, Mic, MicOff, Volume2, VolumeX, Wifi, WifiOff } from 'lucide-react'
 
 export type VoiceActivity = 'offline' | 'muted' | 'processing' | 'speaking' | 'command' | 'wake' | 'idle'
@@ -54,6 +55,7 @@ export const Topbar = memo(function Topbar({
           <strong>KPTURI</strong>
           <small>
             Assistente de Sessão
+            {currentDb().slug !== 'producao' && <span className="db-badge" title="Banco atual">{currentDb().name}</span>}
             {localVoice && <span className="local-voice-badge" title="Palavra de ativação e comandos curtos reconhecidos neste totem, sem servidor"> · Ativação local</span>}
           </small>
         </div>
