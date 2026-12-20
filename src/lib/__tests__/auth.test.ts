@@ -194,6 +194,16 @@ describe('bancos', () => {
     expect(auth.initialDb(BANCOS)?.slug).toBe('producao')
   })
 
+  it('refresh (no access token) tells the server the session bank', async () => {
+    mockFetch((url) => json(200, url.endsWith('/auth/refresh') ? { access_token: 'acc-2', refresh_token: 'ref-2' } : LOGIN_OK))
+    const { auth } = await freshModules()
+    await auth.login('ana', 'x', BANCOS[1])
+    expect(calls[0].headers['X-KPTURI-DB']).toBe('teste')
+    expect(await auth.refreshSession()).toBe('ok')
+    const refresh = calls.find((c) => c.url.endsWith('/auth/refresh'))!
+    expect(refresh.headers['X-KPTURI-DB']).toBe('teste')
+  })
+
   it('restore brings the bank back', async () => {
     mockFetch(() => json(200, LOGIN_OK))
     const { auth } = await freshModules()

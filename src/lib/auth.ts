@@ -25,10 +25,16 @@ let currentBanco: Banco = DEFAULT_DB
 export type RefreshResult = 'ok' | 'expired' | 'unavailable'
 let refreshing: Promise<RefreshResult> | null = null
 
+/**
+ * Calls made without an access token (login, refresh, logout, password reset)
+ * tell the server their bank in X-KPTURI-DB: the bank being logged into, else
+ * the bank of the saved session.
+ */
 async function post(path: string, body: unknown): Promise<Response> {
+  const bank = (body as { db?: string } | null)?.db || currentBanco.slug
   return fetch(`${BASE_URL}${path}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'X-KPTURI-DB': bank },
     body: JSON.stringify(body),
   })
 }
