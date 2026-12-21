@@ -6,6 +6,10 @@ import type { MicHub } from '../lib/micHub'
 import { segmentOutbox } from '../lib/outbox'
 import { meeting, startPhoneRecording } from '../lib/phoneRecording'
 import { INACTIVITY_ANSWER_MS, INACTIVITY_MS, initialDraft, type Ref, type Stage } from '../lib/appHelpers'
+import { KpturiRecorder } from '../plugins/kpturiRecorder'
+import { hubEnabled } from '../lib/hub'
+import { getPhoneDeviceId } from '../lib/auth'
+import { buildSharedMic, sharedMicCandidate, type SharedMicPayload } from '../lib/externalMic'
 import type { Message } from '../components/ConversationPanel'
 
 /**
@@ -35,6 +39,7 @@ export function useMeeting({
   setMissingFields,
   setSetup,
   setMessages,
+  askSharedMic,
 }: {
   stage: Stage
   draft: AssistantDraft
@@ -57,11 +62,22 @@ export function useMeeting({
   setMissingFields: Dispatch<StateUpdater<string[]>>
   setSetup: Dispatch<StateUpdater<SetupState | null>>
   setMessages: Dispatch<StateUpdater<Message[]>>
+  /** Asks how many people share the external mono mic; null = just one / cancelled. */
+  askSharedMic: (inputName: string) => Promise<{ people: number; names: string[] } | null>
 }) {
   async function startSession() {
     setStarting(true)
     try {
-      const created = await kpturiApi.assistantStart(draft)
+      let sharedMic: SharedMicPayload | null = null
+      if (!micHubRef.current) {
+        const inputs = await KpturiRecorder.listInputs().then((r) => r.inputs).catch(() => [])
+        const ext = sharedMicCandidate(inputs, hubEnabled())
+        if (ext) {
+          const answer = await askSharedMic(ext.name)
+          if (answer) sharedMic = buildSharedMic(await getPhoneDeviceId(), answer.people, answer.names)
+        }
+      }
+      const created = await kpturiApi.assistantStart(draft, sharedMic ? { sharedMic } : {})
       setActiveSessionId(created.session_id)
       setGuestLinks(created.guest_links)
       setSessionStartedAt(Date.now())

@@ -62,3 +62,46 @@ export function applyLevel(meters: MeterState[], channel: number, rms: number, n
   next[channel] = stepMeter(meters[channel], rms, now)
   return next
 }
+
+// ---- Several people on one mono receiver ("microfone compartilhado") ----
+
+const COUNT_KEY = 'kpturi.sharedMicCounts'
+export const SHARED_MIN = 2
+export const SHARED_MAX = 8
+
+/** The external (non-built-in) MONO input worth asking about: only when the hub is off. */
+export function sharedMicCandidate(inputs: AudioInput[], hubOn: boolean): AudioInput | null {
+  if (hubOn) return null
+  return inputs.find((i) => !i.builtin && i.channels <= 1) ?? null
+}
+
+function loadCounts(): Record<string, number> {
+  try {
+    const raw = JSON.parse(localStorage.getItem(COUNT_KEY) ?? '{}')
+    return raw && typeof raw === 'object' ? raw : {}
+  } catch { return {} }
+}
+
+/** Last number of speakers used with this input (default 2). */
+export function lastSharedCount(inputName: string): number {
+  const n = loadCounts()[inputName]
+  return typeof n === 'number' && n >= SHARED_MIN && n <= SHARED_MAX ? n : 2
+}
+
+export function saveSharedCount(inputName: string, count: number): void {
+  try { localStorage.setItem(COUNT_KEY, JSON.stringify({ ...loadCounts(), [inputName]: count })) } catch { /* private mode */ }
+}
+
+export interface SharedMicPayload { device_id: string; people: number; names?: string[] }
+
+/** Body field sent to /assistant/start; null (not shared) when fewer than 2 people. */
+export function buildSharedMic(phoneId: string, people: number, names: string[] = []): SharedMicPayload | null {
+  if (!Number.isInteger(people) || people < SHARED_MIN) return null
+  const count = Math.min(people, SHARED_MAX)
+  const trimmed = names.slice(0, count).map((n) => n.trim())
+  return {
+    device_id: `${phoneId}:ch0`,
+    people: count,
+    ...(trimmed.some(Boolean) ? { names: trimmed } : {}),
+  }
+}

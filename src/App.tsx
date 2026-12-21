@@ -74,6 +74,7 @@ import { MIC_BLOCKED_MESSAGE } from './lib/micPermission'
 import { backgroundActive, shouldAskBattery } from './lib/background'
 import { BatteryPrompt } from './components/BatteryPrompt'
 import { MicCheckSheet } from './components/MicCheckSheet'
+import { SharedMicSheet } from './components/SharedMicSheet'
 import { hubHintText, loadSeenHints, markHintSeen, shouldShowHubHint } from './lib/externalMic'
 import { CallSheet } from './components/CallSheet'
 import { MySessionsSheet } from './components/MySessionsSheet'
@@ -109,6 +110,8 @@ function App({ micAllowed = true }: { micAllowed?: boolean }) {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [batteryAsk, setBatteryAsk] = useState(false)
   const [micCheckOpen, setMicCheckOpen] = useState(false)
+  const [sharedAsk, setSharedAsk] = useState<{ inputName: string; resolve: (a: { people: number; names: string[] } | null) => void } | null>(null)
+  const askSharedMic = useStable((inputName: string) => new Promise<{ people: number; names: string[] } | null>((resolve) => setSharedAsk({ inputName, resolve })))
   const [hubHint, setHubHint] = useState<{ name: string; channels: number } | null>(null)
   const [callOpen, setCallOpen] = useState(false)
   const [sessionsOpen, setSessionsOpen] = useState(false)
@@ -978,6 +981,7 @@ function App({ micAllowed = true }: { micAllowed?: boolean }) {
     setMissingFields,
     setSetup,
     setMessages,
+    askSharedMic,
   })
 
   function copyGuestLink(link: GuestLink) {
@@ -1265,6 +1269,7 @@ function App({ micAllowed = true }: { micAllowed?: boolean }) {
       {hubOpen && <HubChannels onClose={() => setHubOpen(false)} />}
       {sessionsOpen && <MySessionsSheet onClose={() => setSessionsOpen(false)} />}
       {callOpen && <CallSheet onClose={() => setCallOpen(false)} />}
+      {sharedAsk && <SharedMicSheet inputName={sharedAsk.inputName} onDone={(a) => { sharedAsk.resolve(a); setSharedAsk(null) }} />}
       {micCheckOpen && <MicCheckSheet onClose={() => { setMicCheckOpen(false); setMuted(false) }} />}
       {batteryAsk && <BatteryPrompt onClose={() => setBatteryAsk(false)} />}
       {settingsOpen && (

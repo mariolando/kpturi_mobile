@@ -50,3 +50,29 @@ describe('meters', () => {
     expect(m[1].level).toBeCloseTo(0.4)
   })
 })
+
+import { buildSharedMic, lastSharedCount, saveSharedCount, sharedMicCandidate } from '../externalMic'
+
+describe('shared mono mic', () => {
+  beforeEach(() => localStorage.clear())
+  const usb = { id: '7', name: 'USB Device In', channels: 1 }
+  const builtin = { id: '1', name: 'Celular', channels: 1, builtin: true }
+  it('asks only for an external mono input with the hub off', () => {
+    expect(sharedMicCandidate([builtin, usb], false)).toBe(usb)
+    expect(sharedMicCandidate([builtin, usb], true)).toBeNull()
+    expect(sharedMicCandidate([builtin], false)).toBeNull()
+    expect(sharedMicCandidate([builtin, { ...usb, channels: 4 }], false)).toBeNull()
+  })
+  it('remembers the last count per input name', () => {
+    expect(lastSharedCount('USB Device In')).toBe(2)
+    saveSharedCount('USB Device In', 4)
+    expect(lastSharedCount('USB Device In')).toBe(4)
+    expect(lastSharedCount('Outro')).toBe(2)
+  })
+  it('builds the payload on the phone channel 0', () => {
+    expect(buildSharedMic('ph1', 1)).toBeNull()
+    expect(buildSharedMic('ph1', 3)).toEqual({ device_id: 'ph1:ch0', people: 3 })
+    expect(buildSharedMic('ph1', 2, [' Ana ', ''])).toEqual({ device_id: 'ph1:ch0', people: 2, names: ['Ana', ''] })
+    expect(buildSharedMic('ph1', 20)?.people).toBe(8)
+  })
+})
