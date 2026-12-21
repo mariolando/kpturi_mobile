@@ -69,6 +69,25 @@ describe('meetingRecorder', () => {
     expect((d.queue.enqueue as any).mock.calls[0][0].metadata.speaker_name).toBe('')
   })
 
+  it('external mic: the WebView mic is released before the recorder opens it, reopened after', async () => {
+    const order: string[] = []
+    const webMic = { suspend: vi.fn(async () => { order.push('suspend') }), resume: vi.fn(() => { order.push('resume') }) }
+    const { d } = deps({ webMic, hasExternalInput: async () => true })
+    ;(d.recorder.start as any).mockImplementation(async () => { order.push('start'); return { channels: 1, inputName: 'USB' } })
+    ;(d.recorder.stop as any).mockImplementation(async () => { order.push('stop') })
+    const rec = createMeetingRecorder(d)
+    await rec.begin('s1', { onEnded: () => undefined })
+    await rec.finish()
+    expect(order).toEqual(['suspend', 'start', 'stop', 'resume'])
+  })
+
+  it('built-in mic only: the WebView mic is left alone', async () => {
+    const webMic = { suspend: vi.fn(async () => undefined), resume: vi.fn() }
+    const { d } = deps({ webMic, hasExternalInput: async () => false })
+    await createMeetingRecorder(d).begin('s1', { onEnded: () => undefined })
+    expect(webMic.suspend).not.toHaveBeenCalled()
+  })
+
   it('segment event enqueues with recording startedAt', async () => {
     const { d, listeners } = deps({ clock: () => ({ clock_synced: true, clock_offset_ms: -250 }) })
     const rec = createMeetingRecorder(d)

@@ -4,6 +4,7 @@ import { KpturiRecorder } from '../plugins/kpturiRecorder'
 import { KpturiCall } from '../plugins/kpturiCall'
 import { initialDraft } from './appHelpers'
 import { createCallRecorder } from './callRecording'
+import { resumeWebMic, suspendWebMic } from './webMic'
 import { authFetch, kpturiApi } from './api'
 import { currentOrg, getPhoneDeviceId, me } from './auth'
 import { createMeetingRecorder } from './meetingRecorder'
@@ -61,6 +62,8 @@ export const meeting = createMeetingRecorder({
   org: currentOrg,
   platform: () => Capacitor.getPlatform(),
   hub: mobileHub,
+  webMic: { suspend: (r) => suspendWebMic(r), resume: resumeWebMic },
+  hasExternalInput: async () => (await KpturiRecorder.listInputs()).inputs.some((i) => !i.builtin),
   clock: () => clock.metadata(),
   discard: async (filePath) => {
     if (!Capacitor.isNativePlatform()) return

@@ -1,3 +1,4 @@
+import { resumeWebMic, suspendWebMic } from '../lib/webMic'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { CheckCircle2, Mic, RotateCcw, Square, TriangleAlert, Usb, X } from 'lucide-react'
 import { ISSUE_TEXT } from '../lib/micCheck'
@@ -30,6 +31,7 @@ function InputsView() {
     await handle.current?.remove().catch(() => undefined)
     handle.current = null
     await KpturiRecorder.stop().catch(() => undefined)
+    resumeWebMic('mic-test')
   }
   useEffect(() => () => { void stop() }, [])
   // The input being tested was unplugged: stop its meters.
@@ -40,6 +42,8 @@ function InputsView() {
     await stop()
     setActive(input)
     try {
+      // An external mic is only honoured with the WebView's phone mic released.
+      if (!input.builtin) await suspendWebMic('mic-test')
       handle.current = await KpturiRecorder.addListener('level', (l) => setMeters((m) => applyLevel(m, l.channel, l.rms, Date.now())))
       await KpturiRecorder.start({
         sessionId: 'mic-live', deviceId: 'mic-live', bitrate: 32000, meterOnly: true,

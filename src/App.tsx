@@ -77,6 +77,7 @@ import { MicCheckSheet } from './components/MicCheckSheet'
 import { SharedMicSheet } from './components/SharedMicSheet'
 import { hubHintText, loadSeenHints, markHintSeen, shouldShowHubHint } from './lib/externalMic'
 import { CallSheet } from './components/CallSheet'
+import { onWebMicChange, webMicSuspended } from './lib/webMic'
 import { MySessionsSheet } from './components/MySessionsSheet'
 import { callRecordingAvailable } from './lib/callRecording'
 import { App as CapApp } from '@capacitor/app'
@@ -153,6 +154,8 @@ function App({ micAllowed = true }: { micAllowed?: boolean }) {
   // = system default. The hub never records from this mic.
   const [assistantMicId, setAssistantMicId] = useState<string | undefined>(undefined)
   const assistantMicIdRef = useRef<string | undefined>(undefined)
+  const [webMicOff, setWebMicOff] = useState(webMicSuspended())
+  useEffect(() => onWebMicChange(setWebMicOff), [])
   const {
     levelRef,
     permission: micPermission,
@@ -160,6 +163,8 @@ function App({ micAllowed = true }: { micAllowed?: boolean }) {
     streamRef: sharedStreamRef,
     ctxRef: sharedCtxRef,
   } = useMicLevel({
+    // Released while a native capture uses an external mic (see lib/webMic.ts).
+    disabled: webMicOff,
     sampleIntervalMs: lowPerf ? 200 : 50,
     deviceId: assistantMicId,
     paused: stage !== 'home' && stage !== 'conversation',

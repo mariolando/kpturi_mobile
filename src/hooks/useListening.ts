@@ -1,3 +1,4 @@
+import { webMicSuspended } from '../lib/webMic'
 import { useCallback, useRef } from 'preact/hooks'
 import type { VoiceTuning } from '../lib/api'
 import type { ChunkResult, Ref } from '../lib/appHelpers'
@@ -65,6 +66,12 @@ export function useListening({
       const useShared = Boolean(
         shared && sharedCtx && shared.getAudioTracks().some((t) => t.readyState === 'live'),
       )
+      if (webMicSuspended()) {
+        // An external mic is recording: never reopen the phone's mic here.
+        micStreamRef.current?.getTracks().forEach((t) => t.stop())
+        micStreamRef.current = null
+        throw new Error('mic suspended')
+      }
       if (!useShared && !micStreamRef.current) {
         const id = assistantMicIdRef.current
         try {

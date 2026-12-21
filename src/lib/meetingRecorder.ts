@@ -33,6 +33,10 @@ export type MeetingDeps = {
   clock?: () => { clock_synced: boolean; clock_offset_ms: number }
   /** Multichannel USB interface as a hub (mobileHub), when switched on. */
   hub?: () => HubLike | null
+  /** The WebView's own mic (voice assistant) — released while an external mic records (see webMic.ts). */
+  webMic?: { suspend(reason: string): Promise<void>; resume(reason: string): void }
+  /** True when a USB / wired mic is plugged in (the recorder will pick it). */
+  hasExternalInput?: () => Promise<boolean>
 }
 
 export type HubLike = {
@@ -92,6 +96,8 @@ export function createMeetingRecorder(deps: MeetingDeps) {
     else void deps.discard?.(s.filePath).catch(() => undefined)
   }
 
+  let webMicHeld = false
+
   async function stopRecorder(): Promise<void> {
     if (poll !== null) cancel(poll)
     poll = null
@@ -101,6 +107,10 @@ export function createMeetingRecorder(deps: MeetingDeps) {
     // Keep the listeners until stop() resolved: the last segments arrive then.
     await Promise.all(handles.map((h) => h.remove()))
     handles = []
+    if (webMicHeld) {
+      webMicHeld = false
+      deps.webMic?.resume('meeting')
+    }
   }
 
   return {
@@ -136,7 +146,15 @@ export function createMeetingRecorder(deps: MeetingDeps) {
         await deps.recorder.addListener('inputChanged', (i: InputChanged) => (hub?.onInputChanged(i), inputListeners.forEach((cb) => cb(i)))),
         await deps.recorder.addListener('error', (e: { message: string }) => opts.onError?.(e.message)),
       ]
-      const started = await deps.recorder.start({
+      // An external mic is only honoured when the WebView is not holding the
+      // phone's mic (Android routes every capture of the app to the same one).
+      if (!callMode && deps.webMic && (await deps.hasExternalInput?.().catch(() => false))) {
+        await deps.webMic.suspend('meeting')
+        webMicHeld = true
+      }
+      let started: { channels: number; inputName: string }
+      try {
+        started = await deps.recorder.start({
         sessionId: id,
         deviceId: phoneId,
         bitrate: 48000, // 48 kHz voice: clear playback in the portal
@@ -150,7 +168,14 @@ export function createMeetingRecorder(deps: MeetingDeps) {
           silenceMs: tuning.vad_silence_ms ?? 900,
           maxSegmentMs: MAX_SEGMENT_MS,
         },
-      })
+        })
+      } catch (err) {
+        if (webMicHeld) {
+          webMicHeld = false
+          deps.webMic?.resume('meeting')
+        }
+        throw err
+      }
       hub?.started(started.channels, started.inputName)
       running = true
       poll = every(() => {
