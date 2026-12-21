@@ -22,6 +22,7 @@ export function useLocalVoice({
   wakeGrammarRef,
   localWakeOkRef,
   handleLocalResultRef,
+  localDisabled,
 }: {
   localEngineRef: Ref<LocalVoiceEngine | null>
   wakeWordSetting: string
@@ -35,6 +36,8 @@ export function useLocalVoice({
   wakeGrammarRef: Ref<WakeGrammar>
   localWakeOkRef: Ref<boolean>
   handleLocalResultRef: Ref<(r: LocalResult) => void>
+  /** The assistant listens through the native recorder: Vosk (WebView mic) stays off. */
+  localDisabled: boolean
 }) {
   const [localStatus, setLocalStatus] = useState<LocalVoiceStatus>('idle')
   // ---- Local recognizer (Vosk) lifecycle -----------------------------------
@@ -95,7 +98,7 @@ export function useLocalVoice({
     const engine = localEngineRef.current!
     if (!localReady) return
     let phrases: string[] = []
-    if (!muted && !speaking) {
+    if (!muted && !speaking && !localDisabled) {
       if (stage === 'home' && listenMode === 'wake' && wakeGrammar.phrases.length) phrases = [...wakeGrammar.phrases, '[unk]']
       else if ((stage === 'conversation' || stage === 'confirm') && listenMode === 'command') phrases = commandPhrases
       else if (stage === 'running') phrases = runningPhrases
@@ -106,7 +109,7 @@ export function useLocalVoice({
     } else {
       engine.setActive(false)
     }
-  }, [localReady, stage, listenMode, muted, speaking, wakeGrammar, commandPhrases, runningPhrases])
+  }, [localReady, stage, listenMode, muted, speaking, localDisabled, wakeGrammar, commandPhrases, runningPhrases])
 
   useEffect(() => localEngineRef.current!.onResult((r) => handleLocalResultRef.current(r)), [])
 

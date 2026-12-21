@@ -59,6 +59,7 @@ class KpturiRecorderPlugin : Plugin(), RecorderListener {
             preferredInputId = call.getString("inputId")?.toIntOrNull(),
             meterOnly = call.getBoolean("meterOnly") ?: false,
             callMode = call.getBoolean("callMode") ?: false,
+            preferExternal = call.getBoolean("preferExternal") ?: true,
         )
         RecorderService.instance?.let { if (it.isCapturing()) it.finishRecording() }
         RecorderService.options = opts

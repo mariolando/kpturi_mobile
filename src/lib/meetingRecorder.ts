@@ -37,6 +37,8 @@ export type MeetingDeps = {
   webMic?: { suspend(reason: string): Promise<void>; resume(reason: string): void }
   /** True when a USB / wired mic is plugged in (the recorder will pick it). */
   hasExternalInput?: () => Promise<boolean>
+  /** User setting "Gravar reuniões por": false = always the phone's own mic (default true). */
+  preferExternal?: () => boolean
 }
 
 export type HubLike = {
@@ -148,7 +150,8 @@ export function createMeetingRecorder(deps: MeetingDeps) {
       ]
       // An external mic is only honoured when the WebView is not holding the
       // phone's mic (Android routes every capture of the app to the same one).
-      if (!callMode && deps.webMic && (await deps.hasExternalInput?.().catch(() => false))) {
+      const preferExternal = deps.preferExternal?.() ?? true
+      if (!callMode && preferExternal && deps.webMic && (await deps.hasExternalInput?.().catch(() => false))) {
         await deps.webMic.suspend('meeting')
         webMicHeld = true
       }
@@ -160,6 +163,7 @@ export function createMeetingRecorder(deps: MeetingDeps) {
         bitrate: 48000, // 48 kHz voice: clear playback in the portal
         multichannel: hub !== null,
         ...(callMode ? { callMode: true } : {}),
+        ...(preferExternal ? {} : { preferExternal: false }),
         vad: {
           // A phone call is far quieter than a meeting mic (≈0.003–0.02 RMS
           // while talking): record all of it, cut only every MAX_SEGMENT_MS.

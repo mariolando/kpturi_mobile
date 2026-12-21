@@ -37,6 +37,8 @@ data class RecorderOptions(
     val meterOnly: Boolean = false,
     /** Phone call: VOICE_RECOGNITION source (falls back to MIC), one channel. */
     val callMode: Boolean = false,
+    /** false = the user wants the phone's own mic even with a USB / wired mic plugged in. */
+    val preferExternal: Boolean = true,
 )
 
 /** Service → plugin events. */
@@ -241,7 +243,7 @@ class RecorderService : Service() {
     private fun pickInput(opts: RecorderOptions): AudioDeviceInfo? {
         val inputs = audioManager?.getDevices(AudioManager.GET_DEVICES_INPUTS) ?: return null
         val infos = inputs.map { InputInfo(it.id, it.type, it.channelCounts.maxOrNull() ?: 1) }
-        val id = InputChooser.choose(infos, opts.multichannel, opts.preferredInputId, opts.callMode) ?: return null
+        val id = InputChooser.choose(infos, opts.multichannel, opts.preferredInputId, opts.callMode, opts.preferExternal) ?: return null
         return inputs.firstOrNull { it.id == id }
     }
 

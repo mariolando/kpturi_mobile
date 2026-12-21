@@ -22,4 +22,7 @@ class InputChooserTest {
     @Test fun neverTelephony() = assertNull(InputChooser.choose(listOf(tel), false, tel.id, false))
     @Test fun multichannelOnlyUsb() = assertNull(InputChooser.choose(listOf(builtin, wired), true, null, false))
     @Test fun multichannelPicksUsb() = assertEquals(2, InputChooser.choose(listOf(builtin, usb4), true, null, false))
+    @Test fun phoneMicWhenExternalNotPreferred() = assertNull(InputChooser.choose(listOf(builtin, usb4, wired), false, null, false, false))
+    @Test fun explicitInputBeatsPhoneMicSetting() = assertEquals(2, InputChooser.choose(listOf(builtin, usb4), false, 2, false, false))
+    @Test fun hubKeepsUsbEvenIfExternalNotPreferred() = assertEquals(2, InputChooser.choose(listOf(builtin, usb4), true, null, false, false))
 }

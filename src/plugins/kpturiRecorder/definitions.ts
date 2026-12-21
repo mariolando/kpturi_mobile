@@ -15,6 +15,8 @@ export interface RecorderStartOptions {
   meterOnly?: boolean
   /** Android: recording a phone call (VOICE_RECOGNITION source, one channel). */
   callMode?: boolean
+  /** Android: false = always the phone's own mic, even with a USB / wired mic plugged in (default true). */
+  preferExternal?: boolean
 }
 
 export interface SegmentReady {

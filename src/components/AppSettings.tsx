@@ -5,6 +5,8 @@ import { backgroundActive, batteryUnrestricted } from '../lib/background'
 import { KpturiRecorder } from '../plugins/kpturiRecorder'
 import { callRecordingAvailable } from '../lib/callRecording'
 import { CALL_SPEAKER_KEY, callSpeaker } from '../lib/meeting'
+import { MIC_SETTINGS_EVENT } from '../lib/assistantMic'
+import { assistantMicSetting, meetingMicSetting, setAssistantMicSetting, setMeetingMicSetting, type AssistantMicSetting, type MeetingMicSetting } from '../lib/micRouting'
 
 /** Phone settings (the kiosk's KBOX admin dialog does not apply: the login already identifies the user). */
 export function AppSettings({ organizationName, pending, running, onHub, onClose }: {
@@ -20,6 +22,14 @@ export function AppSettings({ organizationName, pending, running, onHub, onClose
   const toggleSpeaker = (on: boolean) => {
     setSpeaker(on)
     try { localStorage.setItem(CALL_SPEAKER_KEY, on ? '1' : '0') } catch { /* private storage off: keeps the default */ }
+  }
+  const [meetingMic, setMeetingMic] = useState<MeetingMicSetting>(meetingMicSetting)
+  const [assistantMic, setAssistantMic] = useState<AssistantMicSetting>(assistantMicSetting)
+  const pickMeeting = (v: MeetingMicSetting) => { setMeetingMic(v); setMeetingMicSetting(v) }
+  const pickAssistant = (v: AssistantMicSetting) => {
+    setAssistantMic(v)
+    setAssistantMicSetting(v)
+    window.dispatchEvent(new Event(MIC_SETTINGS_EVENT))
   }
   useEffect(() => { void batteryUnrestricted().then(setUnrestricted) }, [])
   const fire = (name: string) => () => { onClose(); window.dispatchEvent(new Event(name)) }
@@ -44,6 +54,17 @@ export function AppSettings({ organizationName, pending, running, onHub, onClose
             <span>Viva-voz automático nas ligações gravadas</span>
           </label>
         )}
+        <fieldset className="mic-settings">
+          <legend>Microfones</legend>
+          <p className="hint-text">Gravar reuniões por:</p>
+          <label className="hub-switch"><input type="radio" name="mic-meeting" checked={meetingMic === 'auto'} onChange={() => pickMeeting('auto')} /><span>Automático (externo quando plugado)</span></label>
+          <label className="hub-switch"><input type="radio" name="mic-meeting" checked={meetingMic === 'phone'} onChange={() => pickMeeting('phone')} /><span>Sempre o microfone do celular</span></label>
+          <p className="hint-text">Vale a partir da próxima reunião.</p>
+          <p className="hint-text">Assistente de voz ouve por:</p>
+          <label className="hub-switch"><input type="radio" name="mic-assistant" checked={assistantMic === 'phone'} onChange={() => pickAssistant('phone')} /><span>Microfone do celular</span></label>
+          <label className="hub-switch"><input type="radio" name="mic-assistant" checked={assistantMic === 'external'} onChange={() => pickAssistant('external')} /><span>Microfone externo (quando plugado)</span></label>
+          <p className="hint-text">Com o externo, o assistente precisa de internet (não usa o reconhecimento offline).</p>
+        </fieldset>
         <p className="hint-text">As respostas por voz e os ajustes de escuta seguem o card “Assistente de voz” do portal.</p>
         <div className="app-settings-actions">
           <button type="button" onClick={() => { onClose(); onHub() }}><Usb size={18} /> Hub de microfones</button>

@@ -161,4 +161,20 @@ describe('meetingRecorder', () => {
     expect(matchLocalIntent('entrar na sessão em andamento')?.intent).toBe('join_session')
     expect(matchLocalIntent('entrar na reunião')?.intent).toBe('join_session')
   })
+
+  it('preferExternal=false keeps the WebView mic and asks the recorder for the phone mic', async () => {
+    const suspend = vi.fn(async () => undefined)
+    const { d } = deps({ webMic: { suspend, resume: vi.fn() }, hasExternalInput: async () => true, preferExternal: () => false })
+    await createMeetingRecorder(d).begin('s1', { onEnded: () => undefined })
+    expect(suspend).not.toHaveBeenCalled()
+    expect(d.recorder.start).toHaveBeenCalledWith(expect.objectContaining({ preferExternal: false }))
+  })
+
+  it('default preferExternal suspends the WebView mic when an external input exists', async () => {
+    const suspend = vi.fn(async () => undefined)
+    const { d } = deps({ webMic: { suspend, resume: vi.fn() }, hasExternalInput: async () => true })
+    await createMeetingRecorder(d).begin('s1', { onEnded: () => undefined })
+    expect(suspend).toHaveBeenCalledWith('meeting')
+    expect((d.recorder.start as any).mock.calls[0][0].preferExternal).toBeUndefined()
+  })
 })

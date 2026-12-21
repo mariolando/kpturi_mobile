@@ -79,6 +79,7 @@ import { hubHintText, loadSeenHints, markHintSeen, shouldShowHubHint } from './l
 import { CallSheet } from './components/CallSheet'
 import { onWebMicChange, webMicSuspended } from './lib/webMic'
 import { findExternalWebMic } from './lib/commandMic'
+import { MIC_SETTINGS_EVENT, assistantSourceNow, refreshAssistantSource } from './lib/assistantMic'
 import { MySessionsSheet } from './components/MySessionsSheet'
 import { callRecordingAvailable } from './lib/callRecording'
 import { App as CapApp } from '@capacitor/app'
@@ -155,6 +156,15 @@ function App({ micAllowed = true }: { micAllowed?: boolean }) {
   // = system default. The hub never records from this mic.
   const [assistantMicId, setAssistantMicId] = useState<string | undefined>(undefined)
   const assistantMicIdRef = useRef<string | undefined>(undefined)
+  const [assistantNative, setAssistantNative] = useState(false)
+  // Follows setting + plugged inputs + meeting state (the poll also notices an unplugged mic).
+  useEffect(() => {
+    const sync = () => { void refreshAssistantSource().then((s) => setAssistantNative(s === 'native-external')).catch(() => {}) }
+    sync()
+    const id = window.setInterval(sync, 2000)
+    window.addEventListener(MIC_SETTINGS_EVENT, sync)
+    return () => { window.clearInterval(id); window.removeEventListener(MIC_SETTINGS_EVENT, sync) }
+  }, [])
   const [webMicOff, setWebMicOff] = useState(webMicSuspended())
   useEffect(() => onWebMicChange(setWebMicOff), [])
   const {
@@ -401,6 +411,7 @@ function App({ micAllowed = true }: { micAllowed?: boolean }) {
     listenGenRef,
     chunkAbortRef,
     voiceTuningRef,
+    levelRef,
   })
 
   // Wake word heard (server transcript or local Vosk): greet and open the
@@ -431,11 +442,11 @@ function App({ micAllowed = true }: { micAllowed?: boolean }) {
 
   /** Local wake detection is usable right now (model + grammar + mic). */
   const localWakeUsable = useCallback(
-    () => localWakeOkRef.current && Boolean(localEngineRef.current?.ready && localEngineRef.current.attached),
+    () => assistantSourceNow() === 'web' && localWakeOkRef.current && Boolean(localEngineRef.current?.ready && localEngineRef.current.attached),
     [],
   )
   const localCommandUsable = useCallback(
-    () => Boolean(localEngineRef.current?.ready && localEngineRef.current.attached),
+    () => assistantSourceNow() === 'web' && Boolean(localEngineRef.current?.ready && localEngineRef.current.attached),
     [],
   )
   const runLocalIntentRef = useRef<(match: IntentMatch) => Promise<boolean>>(async () => false)
@@ -571,6 +582,7 @@ function App({ micAllowed = true }: { micAllowed?: boolean }) {
     wakeGrammarRef,
     localWakeOkRef,
     handleLocalResultRef,
+    localDisabled: assistantNative,
   })
 
   useEffect(() => {
@@ -594,7 +606,7 @@ function App({ micAllowed = true }: { micAllowed?: boolean }) {
     // localReady: hand the wake word over to Vosk once it loads (or back to
     // the server if it fails).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stage, muted, speaking, localReady, wakeGrammar])
+  }, [stage, muted, speaking, localReady, wakeGrammar, assistantNative])
 
   async function handleMicCommand(text: string): Promise<boolean> {
     const usb = mobileHub()

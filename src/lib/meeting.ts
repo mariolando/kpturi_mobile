@@ -13,6 +13,8 @@ import { mobileHub } from './hub'
 import { createPresence } from './presence'
 import { clock } from './clock'
 import type { SegmentMetadata } from './diskQueue'
+import { meetingMicSetting, meetingUsesExternal } from './micRouting'
+import { isAssistantCapture } from './nativeChunk'
 
 async function json<T>(res: Response): Promise<T> {
   const body = await res.json().catch(() => null)
@@ -64,6 +66,7 @@ export const meeting = createMeetingRecorder({
   hub: mobileHub,
   webMic: { suspend: (r) => suspendWebMic(r), resume: resumeWebMic },
   hasExternalInput: async () => (await KpturiRecorder.listInputs()).inputs.some((i) => !i.builtin),
+  preferExternal: () => meetingUsesExternal(meetingMicSetting(), true),
   clock: () => clock.metadata(),
   discard: async (filePath) => {
     if (!Capacitor.isNativePlatform()) return
@@ -127,6 +130,11 @@ export async function recoverOrphanSegments(): Promise<number> {
     try {
       const raw = await Filesystem.readFile({ path, directory: Directory.Data, encoding: Encoding.UTF8 })
       const s = JSON.parse(typeof raw.data === 'string' ? raw.data : await raw.data.text())
+      if (isAssistantCapture(s.sessionId)) {
+        // Assistant command capture left behind (app killed): never meeting audio.
+        for (const p of [path, `recordings/${base}.ogg`]) await Filesystem.deleteFile({ path: p, directory: Directory.Data }).catch(() => undefined)
+        continue
+      }
       const metadata: SegmentMetadata = {
         segment_id: base,
         device_id: `${s.deviceId || phoneId}:ch${s.channel ?? 0}`,

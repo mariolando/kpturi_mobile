@@ -1,4 +1,6 @@
 import { webMicSuspended } from '../lib/webMic'
+import { assistantInputId, nativeChunkDeps, refreshAssistantSource } from '../lib/assistantMic'
+import { recordNativeChunk } from '../lib/nativeChunk'
 import { useCallback, useRef } from 'preact/hooks'
 import type { VoiceTuning } from '../lib/api'
 import type { ChunkResult, Ref } from '../lib/appHelpers'
@@ -16,6 +18,7 @@ export function useListening({
   listenGenRef,
   chunkAbortRef,
   voiceTuningRef,
+  levelRef,
 }: {
   sharedStreamRef: Ref<MediaStream | null>
   sharedCtxRef: Ref<AudioContext | null>
@@ -24,6 +27,7 @@ export function useListening({
   listenGenRef: Ref<number>
   chunkAbortRef: Ref<(() => void) | null>
   voiceTuningRef: Ref<VoiceTuning>
+  levelRef: Ref<number>
 }) {
   const audioCtxRef = useRef<AudioContext | null>(null)
   const analyserRef = useRef<AnalyserNode | null>(null)
@@ -60,6 +64,19 @@ export function useListening({
   // Google API keys that the unbranded Debian Chromium does not ship.
   const recordChunk = useCallback(
     async (maxMs: number): Promise<ChunkResult> => {
+      // "Assistente ouve pelo microfone externo": the WebView cannot open USB
+      // inputs, so the native recorder captures this chunk.
+      const inputId = assistantInputId()
+      if ((await refreshAssistantSource()) === 'native-external' && (assistantInputId() ?? inputId)) {
+        const tuning = voiceTuningRef.current
+        return recordNativeChunk(nativeChunkDeps, {
+          maxMs,
+          inputId: assistantInputId()!,
+          vad: { speechRms: tuning.vad_speech_rms, minPeakRms: tuning.vad_min_peak_rms, silenceMs: Math.min(tuning.vad_silence_ms, 700) },
+          onLevel: (rms) => { levelRef.current = rms },
+          registerAbort: (abort) => { chunkAbortRef.current = abort },
+        })
+      }
       // Prefer the stream the level meter already holds open.
       const shared = sharedStreamRef.current
       const sharedCtx = sharedCtxRef.current
