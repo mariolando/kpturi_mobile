@@ -31,7 +31,7 @@ export interface SegmentReady {
 
 export interface LevelEvent { channel: number; rms: number; peak?: number; speaking: boolean }
 export interface InputChanged { inputName: string; channels: number }
-export interface AudioInput { id: string; name: string; channels: number }
+export interface AudioInput { id: string; name: string; channels: number; /** The phone's own microphone. */ builtin?: boolean }
 
 export type MicPermissionState = 'granted' | 'denied' | 'prompt' | 'prompt-with-rationale'
 export interface PermissionStatus { microphone: MicPermissionState; notifications?: MicPermissionState; bluetooth?: MicPermissionState }

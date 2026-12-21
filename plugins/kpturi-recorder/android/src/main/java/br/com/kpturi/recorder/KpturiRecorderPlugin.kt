@@ -152,7 +152,7 @@ class KpturiRecorderPlugin : Plugin(), RecorderListener {
         am.getDevices(AudioManager.GET_DEVICES_INPUTS)
             .filter { it.type != AudioDeviceInfo.TYPE_TELEPHONY && it.type != AudioDeviceInfo.TYPE_REMOTE_SUBMIX }
             .forEach {
-                arr.put(JSObject().put("id", it.id.toString()).put("name", it.productName.toString()).put("channels", it.channelCounts.maxOrNull() ?: 1))
+                arr.put(JSObject().put("id", it.id.toString()).put("name", it.productName.toString()).put("channels", it.channelCounts.maxOrNull() ?: 1).put("builtin", it.type == AudioDeviceInfo.TYPE_BUILTIN_MIC))
             }
         call.resolve(JSObject().put("inputs", arr))
     }

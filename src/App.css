@@ -1760,3 +1760,17 @@ h2 { margin: 0; font-size: 21px; letter-spacing: -.03em; }
 .my-session-actions button.primary { background: var(--primary); color: #fff; }
 
 .db-badge { margin-left: 8px; padding: 2px 8px; border-radius: 999px; background: #fef3c7; color: #92400e; font-size: 11px; font-weight: 700; }
+
+.mic-check-tabs { display: flex; gap: 6px; margin: 8px 0 12px; }
+.mic-check-tabs button { flex: 1; padding: 8px 10px; border-radius: 12px; font-size: 14px; }
+.mic-check-tabs button.active { background: var(--green); color: #fff; }
+.mic-live-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.mic-live-list button { width: 100%; display: flex; align-items: center; gap: 8px; text-align: left; padding: 10px 12px; border-radius: 14px; }
+.mic-live-list button.active { outline: 2px solid var(--green); }
+.mic-live-list small { margin-left: auto; color: var(--muted); }
+.mic-live-bars { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+.mic-live-bar small { color: var(--muted); font-size: 12px; }
+.mic-live-bar .hub-level { position: relative; margin: 2px 0; }
+.mic-live-bar .hub-level i { position: absolute; top: 0; bottom: 0; width: 2px; background: #7c3aed; }
+.hub-hint { position: fixed; left: 16px; right: 16px; bottom: 90px; z-index: 40; padding: 14px 16px; border-radius: 18px; }
+.hub-hint p { margin: 0 0 8px; }

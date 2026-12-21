@@ -59,6 +59,7 @@ export function createMeetingRecorder(deps: MeetingDeps) {
   let lastVoiceAt = 0
   let hub: HubLike | null = null
   let callMode = false
+  const inputListeners = new Set<(i: InputChanged) => void>()
   const levelListeners = new Set<(l: LevelEvent) => void>()
 
   /** Registers this phone and its mic in the organization (idempotent). */
@@ -107,6 +108,11 @@ export function createMeetingRecorder(deps: MeetingDeps) {
     active: () => running,
     sessionId: () => (running ? sessionId : ''),
     lastVoiceAt: () => lastVoiceAt,
+    /** The input in use (reported at start and whenever the route changes). */
+    onInput(cb: (i: InputChanged) => void): () => void {
+      inputListeners.add(cb)
+      return () => inputListeners.delete(cb)
+    },
     onLevel(cb: (l: LevelEvent) => void): () => void {
       levelListeners.add(cb)
       return () => levelListeners.delete(cb)
@@ -127,7 +133,7 @@ export function createMeetingRecorder(deps: MeetingDeps) {
           hub?.onLevel(l)
           levelListeners.forEach((cb) => cb(l))
         }),
-        await deps.recorder.addListener('inputChanged', (i: InputChanged) => hub?.onInputChanged(i)),
+        await deps.recorder.addListener('inputChanged', (i: InputChanged) => (hub?.onInputChanged(i), inputListeners.forEach((cb) => cb(i)))),
         await deps.recorder.addListener('error', (e: { message: string }) => opts.onError?.(e.message)),
       ]
       const started = await deps.recorder.start({

@@ -230,17 +230,16 @@ class RecorderService : Service() {
         val name = rec.routedDevice?.productName?.toString() ?: input?.productName?.toString() ?: "Microfone do aparelho"
         started(actualChannels, name)
         started = { _, _ -> }
+        // Mono capture on an external multichannel receiver: tell the app how many channels it offers.
+        if (input != null && !opts.multichannel) listener?.onInputChanged(name, input.channelCounts.maxOrNull() ?: 1)
         thread = Thread({ loop(rec, opts, actualChannels) }, "kpturi-recorder").apply { start() }
     }
 
     private fun pickInput(opts: RecorderOptions): AudioDeviceInfo? {
         val inputs = audioManager?.getDevices(AudioManager.GET_DEVICES_INPUTS) ?: return null
-        opts.preferredInputId?.let { id -> inputs.firstOrNull { it.id == id }?.let { return it } }
-        if (opts.multichannel) {
-            return inputs.filter { it.type == AudioDeviceInfo.TYPE_USB_DEVICE || it.type == AudioDeviceInfo.TYPE_USB_HEADSET }
-                .maxByOrNull { it.channelCounts.maxOrNull() ?: 1 }
-        }
-        return null
+        val infos = inputs.map { InputInfo(it.id, it.type, it.channelCounts.maxOrNull() ?: 1) }
+        val id = InputChooser.choose(infos, opts.multichannel, opts.preferredInputId, opts.callMode) ?: return null
+        return inputs.firstOrNull { it.id == id }
     }
 
     private fun loop(rec: AudioRecord, opts: RecorderOptions, channels: Int) {

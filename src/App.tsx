@@ -69,11 +69,12 @@ import { AdminDialog, type AdminStart } from './components/AdminDialog'
 import { ActiveSessions } from './components/ActiveSessions'
 import { HubChannels } from './components/HubChannels'
 import { AppSettings } from './components/AppSettings'
-import { initHub, mobileHub, renameChannel } from './lib/hub'
+import { hubEnabled, initHub, mobileHub, renameChannel } from './lib/hub'
 import { MIC_BLOCKED_MESSAGE } from './lib/micPermission'
 import { backgroundActive, shouldAskBattery } from './lib/background'
 import { BatteryPrompt } from './components/BatteryPrompt'
 import { MicCheckSheet } from './components/MicCheckSheet'
+import { hubHintText, loadSeenHints, markHintSeen, shouldShowHubHint } from './lib/externalMic'
 import { CallSheet } from './components/CallSheet'
 import { MySessionsSheet } from './components/MySessionsSheet'
 import { callRecordingAvailable } from './lib/callRecording'
@@ -108,6 +109,7 @@ function App({ micAllowed = true }: { micAllowed?: boolean }) {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [batteryAsk, setBatteryAsk] = useState(false)
   const [micCheckOpen, setMicCheckOpen] = useState(false)
+  const [hubHint, setHubHint] = useState<{ name: string; channels: number } | null>(null)
   const [callOpen, setCallOpen] = useState(false)
   const [sessionsOpen, setSessionsOpen] = useState(false)
   useEffect(() => { void shouldAskBattery().then(setBatteryAsk) }, [])
@@ -1060,6 +1062,12 @@ function App({ micAllowed = true }: { micAllowed?: boolean }) {
   const onLeave = useStable(() => void leaveSession())
   const onJoin = useStable(() => void openJoin())
   const onHub = useStable(() => setHubOpen(true))
+  useEffect(() => meeting.onInput((i) => {
+    if (shouldShowHubHint(i, hubEnabled(), loadSeenHints())) {
+      markHintSeen(i.inputName)
+      setHubHint({ name: i.inputName, channels: i.channels })
+    }
+  }), [])
   // The check needs the mic to itself: pause the wake word while it runs.
   const onMicCheck = useStable(() => { setMuted(true); setMicCheckOpen(true) })
 
@@ -1244,6 +1252,15 @@ function App({ micAllowed = true }: { micAllowed?: boolean }) {
           onSessions={() => setSessionsOpen(true)}
           onSettings={onOpenSettings}
         />
+      )}
+      {hubHint && !hubOpen && (
+        <div className="hub-hint glass" role="status">
+          <p>{hubHintText(hubHint.channels)}</p>
+          <div className="app-settings-actions">
+            <button type="button" onClick={() => { setHubHint(null); setHubOpen(true) }}>Abrir Hub</button>
+            <button type="button" onClick={() => setHubHint(null)}>Agora não</button>
+          </div>
+        </div>
       )}
       {hubOpen && <HubChannels onClose={() => setHubOpen(false)} />}
       {sessionsOpen && <MySessionsSheet onClose={() => setSessionsOpen(false)} />}
