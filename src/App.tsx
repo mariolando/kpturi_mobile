@@ -78,6 +78,7 @@ import { SharedMicSheet } from './components/SharedMicSheet'
 import { hubHintText, loadSeenHints, markHintSeen, shouldShowHubHint } from './lib/externalMic'
 import { CallSheet } from './components/CallSheet'
 import { onWebMicChange, webMicSuspended } from './lib/webMic'
+import { findExternalWebMic } from './lib/commandMic'
 import { MySessionsSheet } from './components/MySessionsSheet'
 import { callRecordingAvailable } from './lib/callRecording'
 import { App as CapApp } from '@capacitor/app'
@@ -289,6 +290,18 @@ function App({ micAllowed = true }: { micAllowed?: boolean }) {
         else pinAssistantMic(mic.deviceId)
       })
       .catch(() => {})
+  }, [micPermission, pinAssistantMic])
+
+  // Phone: the assistant listens through an external mic (USB lavalier
+  // receiver, wired headset) whenever one is plugged in; back to the phone's
+  // mic when it is removed.
+  useEffect(() => {
+    if (micPermission !== 'granted' || HUB_DEVICE_ID || ASSISTANT_MIC_HINT) return
+    const md = navigator.mediaDevices
+    const follow = () => { void findExternalWebMic(md).then(pinAssistantMic).catch(() => {}) }
+    follow()
+    md?.addEventListener?.('devicechange', follow)
+    return () => md?.removeEventListener?.('devicechange', follow)
   }, [micPermission, pinAssistantMic])
 
   // Multi-mic hub: detect connected USB mics and register each one as its
