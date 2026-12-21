@@ -9,6 +9,33 @@
 const reasons = new Set<string>()
 const listeners = new Set<(suspended: boolean) => void>()
 
+/** Every mic stream the WebView opened (all of them must end to free the mic). */
+const open = new Set<MediaStream>()
+
+/**
+ * Wraps getUserMedia once at startup: tracks every audio stream, and while
+ * suspended refuses new ones — so no consumer (level meter, command recorder,
+ * wake word) can keep or re-take the phone's mic during an external capture.
+ */
+export function installGetUserMediaGuard(md: MediaDevices | undefined = globalThis.navigator?.mediaDevices): void {
+  if (!md || (md as { __kpturiGuard?: boolean }).__kpturiGuard) return
+  const original = md.getUserMedia.bind(md)
+  md.getUserMedia = async (constraints?: MediaStreamConstraints) => {
+    if (constraints?.audio && webMicSuspended()) {
+      throw new DOMException('Microfone do celular liberado para o microfone externo', 'NotReadableError')
+    }
+    const stream = await original(constraints)
+    if (constraints?.audio) open.add(stream)
+    return stream
+  }
+  ;(md as { __kpturiGuard?: boolean }).__kpturiGuard = true
+}
+
+function stopAll(): void {
+  open.forEach((s) => s.getTracks().forEach((t) => t.stop()))
+  open.clear()
+}
+
 /** Time for Android to release the WebView capture before another opens. */
 export const RELEASE_MS = 400
 
@@ -32,6 +59,7 @@ export async function suspendWebMic(reason: string, wait: (ms: number) => Promis
   reasons.add(reason)
   if (!was) {
     notify()
+    stopAll()
     await wait(RELEASE_MS)
   }
 }

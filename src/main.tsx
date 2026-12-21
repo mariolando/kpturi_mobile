@@ -1,6 +1,10 @@
 import { createRoot } from 'preact/compat/client'
 import './index.css'
 import { Root } from './Root.tsx'
+import { installGetUserMediaGuard } from './lib/webMic'
+
+// Before anything opens the mic: lets an external mic take over (lib/webMic.ts).
+installGetUserMediaGuard()
 
 // Note: StrictMode is intentionally not used here. In development it
 // double-invokes effects (mount -> cleanup -> mount), which causes the
