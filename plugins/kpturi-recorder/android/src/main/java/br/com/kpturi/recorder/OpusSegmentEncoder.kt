@@ -8,26 +8,25 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /**
- * Encodes one 16 kHz mono PCM segment to an Ogg/Opus file with the platform
+ * Encodes one mono PCM segment (48 kHz, or 16 kHz for calls) to an Ogg/Opus file with the platform
  * encoder (MediaCodec "audio/opus", Android 10+). Written to `<name>.tmp`
  * and renamed, so a half-written file is never queued.
  */
 object OpusSegmentEncoder {
-    private const val SAMPLE_RATE = 16000
     private const val TIMEOUT_US = 10_000L
 
-    fun encode(pcm: ShortArray, target: File, bitrate: Int) {
+    fun encode(pcm: ShortArray, target: File, bitrate: Int, sampleRate: Int = 16000) {
         val tmp = File(target.parentFile, target.name + ".tmp")
-        val format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_OPUS, SAMPLE_RATE, 1).apply {
+        val format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_OPUS, sampleRate, 1).apply {
             setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
-            setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 640 * 8)
+            setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, sampleRate / 25 * 8) // 40 ms x 4
         }
         val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_OPUS)
         try {
             codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
             codec.start()
             FileOutputStream(tmp).use { fos ->
-                val writer = OggOpusWriter(fos, serial = target.name.hashCode())
+                val writer = OggOpusWriter(fos, serial = target.name.hashCode(), inputSampleRate = sampleRate)
                 val bytes = ByteBuffer.allocate(pcm.size * 2).order(ByteOrder.LITTLE_ENDIAN)
                 bytes.asShortBuffer().put(pcm)
                 val raw = bytes.array()
@@ -37,7 +36,7 @@ object OpusSegmentEncoder {
                 var samplesIn = 0L
                 val info = MediaCodec.BufferInfo()
                 // A stuck codec must not block every later segment on the single encoder thread.
-                val deadline = System.nanoTime() + (10_000L + pcm.size * 1000L / SAMPLE_RATE) * 1_000_000L
+                val deadline = System.nanoTime() + (10_000L + pcm.size * 1000L / sampleRate) * 1_000_000L
                 while (!outputDone) {
                     if (System.nanoTime() > deadline) throw IllegalStateException("encoder sem resposta")
                     if (!inputDone) {
@@ -45,8 +44,8 @@ object OpusSegmentEncoder {
                         if (idx >= 0) {
                             val buf = codec.getInputBuffer(idx)!!
                             buf.clear()
-                            val n = minOf(buf.remaining(), raw.size - offset, 640 * 4)
-                            val ptsUs = samplesIn * 1_000_000L / SAMPLE_RATE
+                            val n = minOf(buf.remaining(), raw.size - offset, sampleRate / 25 * 4)
+                            val ptsUs = samplesIn * 1_000_000L / sampleRate
                             if (n <= 0) {
                                 codec.queueInputBuffer(idx, 0, 0, ptsUs, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
                                 inputDone = true

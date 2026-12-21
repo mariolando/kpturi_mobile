@@ -41,7 +41,7 @@ data class RecorderOptions(
 
 /** Service → plugin events. */
 interface RecorderListener {
-    fun onSegment(channel: Int, filePath: String, startedAt: String, durationSeconds: Double, pcmSizeBytes: Int)
+    fun onSegment(channel: Int, filePath: String, startedAt: String, durationSeconds: Double, pcmSizeBytes: Int, sampleRate: Int)
     fun onLevel(channel: Int, rms: Double, peak: Double, speaking: Boolean)
     fun onInputChanged(inputName: String, channels: Int)
     fun onError(message: String)
@@ -189,10 +189,13 @@ class RecorderService : Service() {
         audioManager = getSystemService(AudioManager::class.java)
         val input = pickInput(opts)
         val channels = if (opts.multichannel && !opts.callMode) (input?.channelCounts?.maxOrNull() ?: 1).coerceIn(1, 8) else 1
-        val format = AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(SAMPLE_RATE).apply {
+        // 48 kHz end to end (see RatePicker): no conversion in the app.
+        val captureRate = RatePicker.pick(input?.sampleRates ?: IntArray(0), opts.callMode)
+        val frame = captureRate / 50 // 20 ms
+        val format = AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(captureRate).apply {
             if (channels > 1) setChannelIndexMask((1 shl channels) - 1) else setChannelMask(AudioFormat.CHANNEL_IN_MONO)
         }.build()
-        val minBuf = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        val minBuf = AudioRecord.getMinBufferSize(captureRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         // Phone call: VOICE_RECOGNITION carries both sides on most devices (with
         // the app's accessibility service on); some refuse it, then plain MIC.
         val sources = if (opts.callMode) listOf(MediaRecorder.AudioSource.VOICE_RECOGNITION, MediaRecorder.AudioSource.MIC)
@@ -204,7 +207,7 @@ class RecorderService : Service() {
                 val candidate = AudioRecord.Builder()
                     .setAudioSource(source)
                     .setAudioFormat(format)
-                    .setBufferSizeInBytes(maxOf(minBuf, FRAME * 2 * channels) * 4)
+                    .setBufferSizeInBytes(maxOf(minBuf, frame * 2 * channels) * 4)
                     .build()
                 if (candidate.state == AudioRecord.STATE_INITIALIZED) { rec = candidate; break }
                 candidate.release()
@@ -232,7 +235,7 @@ class RecorderService : Service() {
         started = { _, _ -> }
         // Mono capture on an external multichannel receiver: tell the app how many channels it offers.
         if (input != null && !opts.multichannel) listener?.onInputChanged(name, input.channelCounts.maxOrNull() ?: 1)
-        thread = Thread({ loop(rec, opts, actualChannels) }, "kpturi-recorder").apply { start() }
+        thread = Thread({ loop(rec, opts, actualChannels, captureRate) }, "kpturi-recorder").apply { start() }
     }
 
     private fun pickInput(opts: RecorderOptions): AudioDeviceInfo? {
@@ -242,9 +245,10 @@ class RecorderService : Service() {
         return inputs.firstOrNull { it.id == id }
     }
 
-    private fun loop(rec: AudioRecord, opts: RecorderOptions, channels: Int) {
+    private fun loop(rec: AudioRecord, opts: RecorderOptions, channels: Int, rate: Int) {
+        val frame = rate / 50 // 20 ms
         val segmenters = (0 until channels).map { ch ->
-            VadSegmenter(opts.vad, SAMPLE_RATE) { seg -> if (!opts.meterOnly) encodeAsync(ch, seg, opts) }
+            VadSegmenter(opts.vad, rate) { seg -> if (!opts.meterOnly) encodeAsync(ch, seg, opts, rate) }
         }
         // Level meter per 100 ms window: RMS and peak of every sample, per channel.
         val sumSq = DoubleArray(channels)
@@ -253,8 +257,8 @@ class RecorderService : Service() {
         var diagRms = 0.0
         var diagPeak = 0.0
         var diagWindows = 0
-        val interleaved = ShortArray(FRAME * channels)
-        val frames = Array(channels) { ShortArray(FRAME) }
+        val interleaved = ShortArray(frame * channels)
+        val frames = Array(channels) { ShortArray(frame) }
         val t0 = System.currentTimeMillis()
         var samples = 0L
         var lastLevel = 0L
@@ -267,9 +271,9 @@ class RecorderService : Service() {
                 read += n
             }
             if (readFailed || read < interleaved.size) break
-            if (samples == SAMPLE_RATE * 30L) readRetries = 0 // healthy again for 30 s
-            val frameStart = t0 + samples * 1000 / SAMPLE_RATE
-            Deinterleave.split(interleaved, channels, FRAME, frames)
+            if (samples == rate * 30L) readRetries = 0 // healthy again for 30 s
+            val frameStart = t0 + samples * 1000 / rate
+            Deinterleave.split(interleaved, channels, frame, frames)
             for (ch in 0 until channels) {
                 segmenters[ch].feed(frames[ch], frameStart)
                 for (v in frames[ch]) {
@@ -279,8 +283,8 @@ class RecorderService : Service() {
                     if (a > peak[ch]) peak[ch] = a
                 }
             }
-            windowSamples += FRAME
-            samples += FRAME
+            windowSamples += frame
+            samples += frame
             val now = System.currentTimeMillis()
             if (now - lastLevel >= 100) {
                 lastLevel = now
@@ -310,21 +314,23 @@ class RecorderService : Service() {
         }
     }
 
-    private fun encodeAsync(channel: Int, seg: VadSegmenter.Segment, opts: RecorderOptions) {
+    private fun encodeAsync(channel: Int, seg: VadSegmenter.Segment, opts: RecorderOptions, rate: Int) {
         encoder.execute {
             try {
                 val file = File(recordingsDir(this), "${UUID.randomUUID()}.ogg")
-                OpusSegmentEncoder.encode(if (opts.callMode) CallGain.normalize(seg.pcm) else seg.pcm, file, opts.bitrate)
+                // Continuous volume control (never clipped): calls up to 8x, meetings up to 4x.
+                val pcm = Agc.process(seg.pcm, rate, if (opts.callMode) CallGain.MAX_GAIN else CallGain.MEETING_MAX_GAIN)
+                OpusSegmentEncoder.encode(pcm, file, opts.bitrate, rate)
                 val startedAt = Instant.ofEpochMilli(seg.startedAtMs).toString()
                 // Sidecar: lets the app recover segments whose event never reached JS.
                 val meta = org.json.JSONObject()
                     .put("channel", channel).put("filePath", "recordings/${file.name}").put("startedAt", startedAt)
                     .put("durationSeconds", seg.durationMs / 1000.0).put("pcmSizeBytes", seg.pcm.size * 2)
-                    .put("sessionId", opts.sessionId).put("deviceId", opts.deviceId)
+                    .put("sessionId", opts.sessionId).put("deviceId", opts.deviceId).put("sampleRate", rate)
                 File(file.parentFile, file.nameWithoutExtension + ".json").writeText(meta.toString())
                 listener?.onSegment(
                     channel, "recordings/${file.name}", startedAt,
-                    seg.durationMs / 1000.0, seg.pcm.size * 2,
+                    seg.durationMs / 1000.0, seg.pcm.size * 2, rate,
                 )
             } catch (e: Exception) {
                 Log.e(TAG, "encode failed", e)

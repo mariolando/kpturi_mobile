@@ -130,7 +130,7 @@ export async function recoverOrphanSegments(): Promise<number> {
         session_id: s.sessionId,
         started_at: s.startedAt,
         duration_seconds: s.durationSeconds,
-        sample_rate: 16000,
+        sample_rate: s.sampleRate ?? 16000, // older sidecars were always 16 kHz
         channels: 1,
         pcm_size_bytes: s.pcmSizeBytes,
         ...clock.metadata(),

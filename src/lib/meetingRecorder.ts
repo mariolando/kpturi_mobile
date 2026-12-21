@@ -139,7 +139,7 @@ export function createMeetingRecorder(deps: MeetingDeps) {
       const started = await deps.recorder.start({
         sessionId: id,
         deviceId: phoneId,
-        bitrate: 32000,
+        bitrate: 48000, // 48 kHz voice: clear playback in the portal
         multichannel: hub !== null,
         ...(callMode ? { callMode: true } : {}),
         vad: {

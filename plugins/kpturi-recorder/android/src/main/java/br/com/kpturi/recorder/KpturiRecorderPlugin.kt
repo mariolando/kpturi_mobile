@@ -157,10 +157,10 @@ class KpturiRecorderPlugin : Plugin(), RecorderListener {
         call.resolve(JSObject().put("inputs", arr))
     }
 
-    override fun onSegment(channel: Int, filePath: String, startedAt: String, durationSeconds: Double, pcmSizeBytes: Int) {
+    override fun onSegment(channel: Int, filePath: String, startedAt: String, durationSeconds: Double, pcmSizeBytes: Int, sampleRate: Int) {
         notifyListeners("segment", JSObject()
             .put("channel", channel).put("filePath", filePath).put("startedAt", startedAt)
-            .put("durationSeconds", durationSeconds).put("sampleRate", 16000).put("channels", 1)
+            .put("durationSeconds", durationSeconds).put("sampleRate", sampleRate).put("channels", 1)
             .put("pcmSizeBytes", pcmSizeBytes), true)
     }
 

@@ -45,7 +45,7 @@ describe('meetingRecorder', () => {
     expect(d.api.registerDevice).toHaveBeenCalledWith({ device_id: 'phone-1', name: 'Celular de Ana Souza', platform: 'android', organization_id: 'org-1' })
     expect(d.api.registerMic).toHaveBeenCalledWith('phone-1', { mic_id: 'ch0', name: 'Ana Souza' })
     expect(d.recorder.start).toHaveBeenCalledWith(expect.objectContaining({
-      sessionId: 's1', deviceId: 'phone-1', multichannel: false, bitrate: 32000,
+      sessionId: 's1', deviceId: 'phone-1', multichannel: false, bitrate: 48000,
       vad: { speechRms: 0.015, minPeakRms: 0.04, silenceMs: 700, maxSegmentMs: 30000 },
     }))
     expect(rec.active()).toBe(true)

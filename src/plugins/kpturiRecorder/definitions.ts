@@ -24,7 +24,8 @@ export interface SegmentReady {
   /** ISO time the first sample was recorded (not the upload time). */
   startedAt: string
   durationSeconds: number
-  sampleRate: 16000
+  /** 48000 (16000 in phone calls). */
+  sampleRate: number
   channels: 1
   pcmSizeBytes: number
 }
