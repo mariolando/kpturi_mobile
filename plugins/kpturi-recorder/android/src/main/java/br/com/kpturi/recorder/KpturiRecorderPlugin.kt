@@ -67,6 +67,9 @@ class KpturiRecorderPlugin : Plugin(), RecorderListener {
         RecorderService.started = { channels, name ->
             call.resolve(JSObject().put("channels", channels).put("inputName", name))
         }
+        RecorderService.startFailed = { message ->
+            call.reject(message)
+        }
         val intent = Intent(context, RecorderService::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent) else context.startService(intent)
     }

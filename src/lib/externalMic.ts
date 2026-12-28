@@ -69,9 +69,9 @@ const COUNT_KEY = 'kpturi.sharedMicCounts'
 export const SHARED_MIN = 2
 export const SHARED_MAX = 8
 
-/** The external (non-built-in) MONO input worth asking about: only when the hub is off. */
-export function sharedMicCandidate(inputs: AudioInput[], hubOn: boolean): AudioInput | null {
-  if (hubOn) return null
+/** The external (non-built-in) MONO input worth asking about: only when the hub is off and meetings may use external mics. */
+export function sharedMicCandidate(inputs: AudioInput[], hubOn: boolean, preferExternal = true): AudioInput | null {
+  if (hubOn || !preferExternal) return null
   return inputs.find((i) => !i.builtin && i.channels <= 1) ?? null
 }
 

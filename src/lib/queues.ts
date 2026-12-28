@@ -64,7 +64,11 @@ export const audioQueue = new DiskQueue({
 })
 
 export const commandOutbox = new CommandOutbox({
-  send: (cmd) => authFetch(`/assistant/end/${encodeURIComponent(cmd.session_id)}`, { method: 'POST' }),
+  send: (cmd) =>
+    authFetch(
+      `/assistant/end/${encodeURIComponent(cmd.session_id)}${cmd.answered === false ? '?answered=false' : ''}`,
+      { method: 'POST' },
+    ),
 })
 
 let started = false

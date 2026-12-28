@@ -205,7 +205,12 @@ export function createMeetingRecorder(deps: MeetingDeps) {
       }
       if (res.status >= 500) {
         await stopRecorder()
-        await deps.outbox.push({ kind: 'end', session_id: id, at: new Date().toISOString() })
+        await deps.outbox.push({
+          kind: 'end',
+          session_id: id,
+          at: new Date().toISOString(),
+          ...(opts?.answered === undefined ? {} : { answered: opts.answered }),
+        })
         return { queued: true }
       }
       const body = await res.json().catch(() => null)

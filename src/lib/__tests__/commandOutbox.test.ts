@@ -30,4 +30,19 @@ describe('commandOutbox', () => {
     await box.push({ kind: 'end', session_id: 's1', at: 'x' })
     expect(box.pending()).toBe(0)
   })
+
+  it('preserves answered=false across restart', async () => {
+    const results: Array<number | 'network'> = ['network', 200]
+    const send = vi.fn(async () => {
+      const r = results.shift()!
+      if (r === 'network') throw new TypeError('offline')
+      return new Response('{}', { status: r })
+    })
+    const box = new CommandOutbox({ send, setTimer: () => 1, clearTimer: () => undefined })
+    await box.push({ kind: 'end', session_id: 'call-1', at: '2026-12-28T16:00:00Z', answered: false })
+    const again = new CommandOutbox({ send, setTimer: () => 1, clearTimer: () => undefined })
+    await again.flush()
+    expect(send).toHaveBeenLastCalledWith({ kind: 'end', session_id: 'call-1', at: '2026-12-28T16:00:00Z', answered: false })
+    expect(again.pending()).toBe(0)
+  })
 })

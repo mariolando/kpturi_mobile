@@ -6,7 +6,7 @@
  */
 import { backoffDelay } from './diskQueue'
 
-export type Command = { kind: 'end' | 'pause' | 'resume'; session_id: string; at: string }
+export type Command = { kind: 'end' | 'pause' | 'resume'; session_id: string; at: string; answered?: boolean }
 
 const KEY = 'kpturi.command_outbox'
 

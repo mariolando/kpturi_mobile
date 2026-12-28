@@ -129,6 +129,9 @@ public class KpturiRecorderPlugin: CAPPlugin, CAPBridgedPlugin {
                 try session.setPreferredInput(port)
             } else if multichannel, let usb = session.availableInputs?.first(where: { $0.portType == .usbAudio }) {
                 try session.setPreferredInput(usb)
+            } else if call.getBool("preferExternal") == false,
+                      let builtin = session.availableInputs?.first(where: { $0.portType == .builtInMic }) {
+                try session.setPreferredInput(builtin)
             }
             try session.setActive(true)
             if multichannel {
@@ -325,7 +328,12 @@ public class KpturiRecorderPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func listInputs(_ call: CAPPluginCall) {
         let session = AVAudioSession.sharedInstance()
         let inputs = (session.availableInputs ?? []).map { port -> [String: Any] in
-            ["id": port.uid, "name": port.portName, "channels": port.channels?.count ?? 1]
+            [
+                "id": port.uid,
+                "name": port.portName,
+                "channels": port.channels?.count ?? 1,
+                "builtin": port.portType == .builtInMic,
+            ]
         }
         call.resolve(["inputs": inputs])
     }

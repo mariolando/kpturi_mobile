@@ -10,6 +10,7 @@ import { KpturiRecorder } from '../plugins/kpturiRecorder'
 import { hubEnabled } from '../lib/hub'
 import { getPhoneDeviceId } from '../lib/auth'
 import { buildSharedMic, sharedMicCandidate, type SharedMicPayload } from '../lib/externalMic'
+import { meetingMicSetting, meetingUsesExternal } from '../lib/micRouting'
 import type { Message } from '../components/ConversationPanel'
 
 /**
@@ -69,9 +70,9 @@ export function useMeeting({
     setStarting(true)
     try {
       let sharedMic: SharedMicPayload | null = null
-      if (!micHubRef.current) {
+      if (!micHubRef.current && meetingUsesExternal(meetingMicSetting(), true)) {
         const inputs = await KpturiRecorder.listInputs().then((r) => r.inputs).catch(() => [])
-        const ext = sharedMicCandidate(inputs, hubEnabled())
+        const ext = sharedMicCandidate(inputs, hubEnabled(), true)
         if (ext) {
           const answer = await askSharedMic(ext.name)
           if (answer) sharedMic = buildSharedMic(await getPhoneDeviceId(), answer.people, answer.names)

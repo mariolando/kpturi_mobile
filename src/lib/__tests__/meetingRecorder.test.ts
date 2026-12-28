@@ -150,6 +150,17 @@ describe('meetingRecorder', () => {
     expect(d.recorder.stop).toHaveBeenCalled()
   })
 
+  it('end offline of an unanswered call keeps answered=false in the outbox', async () => {
+    const { d } = deps()
+    ;(d.api.endSession as any).mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    const rec = createMeetingRecorder(d)
+    await rec.begin('s1', { onEnded: () => undefined, callMode: true })
+    const result = await rec.end('s1', { answered: false })
+    expect(result).toEqual({ queued: true })
+    expect(d.outbox.push).toHaveBeenCalledWith(expect.objectContaining({ kind: 'end', session_id: 's1', answered: false }))
+    expect(d.recorder.stop).toHaveBeenCalled()
+  })
+
   it('end refused by the server is reported', async () => {
     const { d } = deps()
     ;(d.api.endSession as any).mockResolvedValueOnce(new Response('{"detail":"Só quem criou a sessão pode encerrar"}', { status: 403 }))

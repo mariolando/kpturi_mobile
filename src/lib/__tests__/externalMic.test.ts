@@ -59,6 +59,7 @@ describe('shared mono mic', () => {
   const builtin = { id: '1', name: 'Celular', channels: 1, builtin: true }
   it('asks only for an external mono input with the hub off', () => {
     expect(sharedMicCandidate([builtin, usb], false)).toBe(usb)
+    expect(sharedMicCandidate([builtin, usb], false, false)).toBeNull()
     expect(sharedMicCandidate([builtin, usb], true)).toBeNull()
     expect(sharedMicCandidate([builtin], false)).toBeNull()
     expect(sharedMicCandidate([builtin, { ...usb, channels: 4 }], false)).toBeNull()

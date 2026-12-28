@@ -66,6 +66,7 @@ class RecorderService : Service() {
         @Volatile var listener: RecorderListener? = null
         @Volatile var instance: RecorderService? = null
         @Volatile var started: (channels: Int, inputName: String) -> Unit = { _, _ -> }
+        @Volatile var startFailed: (message: String) -> Unit = {}
         /** Logged in: keep the app alive in the background (wake word, uploads, presence). */
         @Volatile var keepAlive = false
 
@@ -218,8 +219,19 @@ class RecorderService : Service() {
             }
         }
         if (rec == null) {
-            listener?.onError("Não foi possível abrir o microfone: ${lastError?.message ?: "não inicializou"}")
-            stopSelf()
+            val msg = "Não foi possível abrir o microfone: ${lastError?.message ?: "não inicializou"}"
+            listener?.onError(msg)
+            val fail = startFailed
+            started = { _, _ -> }
+            startFailed = {}
+            fail(msg)
+            options = null
+            if (keepAlive) {
+                startInForeground(recording = false)
+                holdStandby()
+            } else {
+                stopSelf()
+            }
             return
         }
         input?.let { rec.setPreferredDevice(it) }
@@ -231,10 +243,31 @@ class RecorderService : Service() {
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "kpturi:recording").apply { acquire(12 * 60 * 60 * 1000L) }
         audioManager?.registerAudioDeviceCallback(deviceCallback, null)
         running = true
-        rec.startRecording()
+        try {
+            rec.startRecording()
+        } catch (e: Exception) {
+            val msg = "Não foi possível iniciar o microfone: ${e.message ?: "erro ao gravar"}"
+            stopCapture()
+            currentOptions = null
+            options = null
+            listener?.onError(msg)
+            val fail = startFailed
+            started = { _, _ -> }
+            startFailed = {}
+            fail(msg)
+            if (keepAlive) {
+                startInForeground(recording = false)
+                holdStandby()
+            } else {
+                stopSelf()
+            }
+            return
+        }
         val name = rec.routedDevice?.productName?.toString() ?: input?.productName?.toString() ?: "Microfone do aparelho"
-        started(actualChannels, name)
+        val ok = started
         started = { _, _ -> }
+        startFailed = {}
+        ok(actualChannels, name)
         // Mono capture on an external multichannel receiver: tell the app how many channels it offers.
         if (input != null && !opts.multichannel) listener?.onInputChanged(name, input.channelCounts.maxOrNull() ?: 1)
         thread = Thread({ loop(rec, opts, actualChannels, captureRate) }, "kpturi-recorder").apply { start() }
